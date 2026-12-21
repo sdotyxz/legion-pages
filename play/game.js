@@ -96,6 +96,7 @@ function army(id,x,z,n){
  return g
 }
 function reset(){
+ revival=null;readyLast=false
  units=[];groups=[];sparks=[];labels=[];souls=earned=defeated=0;cap=28;attack=1;level=0;energy=1;rest=0;time=0;stop=false;mode='play';first=true;zoom=1;shake=0
  player=army(0,0,6,16+min(10,saved*2));cx=0;cz=6
  ;[[0,-4,9],[-14,3,13],[15,2,16],[-15,-17,21],[14,-17,26],[4,25,32]].forEach(([x,z,n],i)=>army(i+1,x,z,n))
@@ -122,14 +123,82 @@ function upgrade(){
  level++;let heal=()=>{for(let a of player.members)a.hp=min(a.maxhp,a.hp+a.maxhp*.24);hint('全军恢复 24% 生命',1.5)}
  show('拿下第 '+defeated+' 支敌军','选一项本轮强化。全军同时恢复 24% 生命。<br>现有 '+souls+' 个灵魂，回到战场后点「复活」补兵。',[['扩编　人口上限 '+cap+' → '+(cap+12),()=>{cap+=12;heal()}],['磨砺　全军攻击 +30%',()=>{attack+=.3;heal()}]])
 }
+let revival=null,readyLast=false
+function available(){
+ return Math.max(0,Math.min(souls,cap-player.members.length+1))
+}
+function updateRaise(change){
+ const el=$('raise'),n=available(),full=player.members.length>cap
+ const busy=rest>0&&!full,ready=n>0&&!busy
+ el.classList.toggle('busy',busy);el.classList.toggle('ready',ready)
+ if(busy)el.style.setProperty('--wait',(rest/.93*100).toFixed(1)+'%')
+ const main=ready?'复活 +'+n:full?'已满员':busy?'交战中':'复活'
+ const sub=full?souls+' 魂待用':busy?souls+' 魂 · 待脱战':ready?souls+' 个灵魂':'缺少灵魂'
+ change(el.querySelector('b'),main);change(el.querySelector('small'),sub)
+ change(el.querySelector('em'),'可复活 '+n+' 人')
+ const tag=main+'，'+sub
+ if(el.getAttribute('aria-label')!==tag){el.setAttribute('aria-label',tag);el.setAttribute('aria-disabled',String(!ready))}
+ if(ready&&!readyLast&&!stop)hint('已脱战 · 点击右下角复活',2.4)
+ if(!stop)readyLast=ready
+}
+function showRevival(){
+ const fx=revival
+ if(!fx)return
+ const t=time-fx.start
+ if(t>=1.95){revival=null;return}
+ const [x,y]=project(fx.x,fx.z),[hx,hy]=project(player.h.x,player.h.z,2.4)
+ ctx.save()
+ const glow=ctx.createRadialGradient(x,y,0,x,y,pixel*5)
+ glow.addColorStop(0,'rgba(240,255,199,.64)');glow.addColorStop(.48,'rgba(39,255,202,.43)');glow.addColorStop(1,'rgba(0,220,203,0)')
+ ctx.globalAlpha=max(0,1-t/1.3);ctx.fillStyle=glow;ctx.fillRect(0,0,W,H)
+ for(let i=0;i<3;i++){
+  let a=(t-.17*i)/1.09
+  if(a<0||a>=1)continue
+  const r=(.65+4.75*(1-(1-a)**2))*pixel
+  ctx.globalAlpha=1-a;ctx.beginPath();ctx.ellipse(x,y,r,r*tilt,0,0,tau)
+  ctx.strokeStyle=i===1?'#ffea77':'#00bd9d';ctx.lineWidth=8;ctx.stroke()
+  ctx.strokeStyle='#edfff4';ctx.lineWidth=3;ctx.stroke()
+ }
+ for(const a of fx.units){
+  let age=t-a.delay
+  if(age<0||age>1.26)continue
+  const [u,v]=project(a.x,a.z,.5),f=clamp(age/.32,0,1),q=sin(pi*f)
+  const X=x+(u-x)*f,Y=y+(v-y)*f-q*pixel*2.7
+  if(f<1){
+   ctx.globalAlpha=.96;ctx.fillStyle='#00cca5';ctx.beginPath();ctx.arc(X,Y,7,0,tau);ctx.fill()
+   ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(X,Y,4,0,tau);ctx.fill()
+  }else{
+   let s=(age-.32)/.94
+   ctx.globalAlpha=1-s
+   const w=min(15,pixel*.44),h=pixel*(2.5+s)
+   const g=ctx.createLinearGradient(u,v,u,v-h)
+   g.addColorStop(0,'#d9ffe4');g.addColorStop(.36,'#2dfcd19a');g.addColorStop(1,'#37ffe000')
+   ctx.fillStyle=g;ctx.fillRect(u-w/2,v-h,w,h)
+   const py=v-pixel*(1.1+s*1.75)
+   ctx.fillStyle='#007561';ctx.fillRect(u-6,py-2,12,5);ctx.fillRect(u-2,py-6,5,13)
+   ctx.fillStyle='#eefff4';ctx.fillRect(u-5,py-1,10,3);ctx.fillRect(u-1,py-5,3,11)
+  }
+ }
+ ctx.globalAlpha=clamp((1.95-t)*2.8,0,1)
+ const yy=max(109,hy-46-12*t)
+ ctx.translate(hx,yy);let size=1.24+.18*sin(pi*clamp(t/.42,0,1));ctx.scale(size,size)
+ badge(0,0,'复活 +'+fx.units.length+' 人','#073e37','#86ffcf',15)
+ ctx.restore()
+}
 function revive(){
  if(stop)return
+ if(player.members.length>cap)return hint('兵力已满，下次升级可选扩编')
  if(rest>0)return hint('仍在交战，按住冲刺拉开距离')
  if(!souls)return hint('消灭红色士兵可收集灵魂')
- let n=min(souls,cap-player.members.length+1)
- if(n<=0)return hint('兵力已满，下次升级可选扩编')
- for(let i=0;i<n;i++){let q=tau*i/n,r=rand(1.25,3.1);let a=make(player,player.h.x+cos(q)*r,player.h.z+sin(q)*r);a.spawn=.4;burst(a,0x73ffdf,4)}
- souls-=n;pop(player.h,'+'+n+' 援军','#79ffe7');hint('复活 '+n+' 人，军团壮大了')
+ let n=available()
+ if(n<=0)return
+ revival={x:player.h.x,z:player.h.z,start:time,units:[]}
+ for(let i=0;i<n;i++){
+  const q=tau*i/n,r=rand(1.7,3.1)
+  let a=make(player,player.h.x+cos(q)*r,player.h.z+sin(q)*r)
+  a.delay=.34*i/max(1,n-1);a.spawn=.4;revival.units.push(a);burst(a,0x73ffdf,4)
+ }
+ souls-=n;hint('军团兵力  '+(player.members.length-1-n)+' → '+(player.members.length-1)+'  人',1.85)
 }
 function moveStick(e){
  let x=e.clientX-stick.x,y=e.clientY-stick.y,m=max(42,hypot(x,y));stick.u=x/m;stick.v=y/m
@@ -365,8 +434,7 @@ function overlay(){
  let pct=round(100*max(0,player.h.hp)/player.h.maxhp)+'%';change($('hp'),pct);$('life').firstChild.style.width=pct
  change($('dash').lastChild,run?'收队中':energy<.995?round(energy*100)+'%':'按住收队')
  $('dash').classList.toggle('on',run)
- change($('raise').lastChild,rest>0?'交战 · '+souls:souls+' 灵魂')
- $('raise').classList.toggle('ready',rest<=0&&souls>0&&player.members.length<=cap)
+ updateRaise(change);showRevival()
  $('hint').style.opacity=tipTime>0?1:0
 }
 function draw(dt){
