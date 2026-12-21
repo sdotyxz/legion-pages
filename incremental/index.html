@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><link rel="icon" href="data:,"><title>军团远征 · 增量测试版</title>
+<style>
+*{box-sizing:border-box;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}body{margin:0;overflow:hidden;position:fixed;inset:0;background:#8fc7b2;color:#fff;font:600 15px system-ui,sans-serif;--ink:#122838ed;--gold:#ffdb77;--aqua:#6fffe1}canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}button{color:inherit;font:inherit;border:none;cursor:pointer;box-shadow:0 3px 0 #10212e44}button:active{transform:scale(.94)}button:disabled{cursor:default}#top{position:absolute;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;align-items:start;gap:8px;pointer-events:none}#top>*{background:var(--ink);border:1px solid #ffffff24;border-radius:17px;padding:10px 14px;box-shadow:0 4px 18px #15302a20}#top button{pointer-events:auto;width:47px;height:47px;padding:0}#team{width:clamp(146px,40vw,212px)}.line{display:flex;justify-content:space-between;align-items:center;gap:8px}small{font-size:12px;color:#d3e5e9}strong{color:var(--gold);font-size:19px}#life{margin:6px 0;height:7px;background:#ffffff30;border-radius:8px;overflow:hidden}i{display:block;height:100%;background:#6ee8a8}#goal{margin-left:auto;text-align:center}#goal div{font-size:13px}#hint{position:absolute;top:calc(max(14px,env(safe-area-inset-top)) + 107px);left:50%;transform:translateX(-50%);background:#16313cd9;padding:8px 16px;border-radius:24px;white-space:nowrap;font-size:13px;pointer-events:none;transition:opacity .3s}#stick{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom));left:max(24px,env(safe-area-inset-left));width:122px;height:122px;pointer-events:none;background:#112f492e;border:2px solid #ffffff85;border-radius:50%}#knob{position:absolute;left:34px;top:34px;width:50px;height:50px;border-radius:50%;border:2px solid #fff;background:#ffffffa6;box-shadow:0 4px 9px #1d35432e}#actions{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));display:flex;align-items:end;gap:11px}#actions button{width:78px;height:78px;border-radius:50%;background:#143249e8;border:3px solid #fff8;display:grid;justify-items:center;align-content:center;gap:2px}#actions #raise{margin-bottom:34px;width:86px;height:86px;border-color:var(--aqua)}#actions #dash{border-color:var(--gold)}#dash.on{background:#ad6d20}#actions b{color:var(--gold);font-size:17px}#actions #raise b{color:var(--aqua)}#actions small{font-size:12px}#modal{position:absolute;inset:0;background:#0a202c85;display:grid;place-items:center;backdrop-filter:blur(4px)}#modal[hidden]{display:none}article{background:#112939f7;padding:26px;border-radius:23px;width:min(400px,92%);max-height:96dvh;overflow:auto;touch-action:pan-y}article *{touch-action:pan-y}h2{font-size:26px;margin:6px 0}p{font-weight:450;font-size:14px;color:#d4e0e7;line-height:1.7;margin:8px 0 15px}article button{display:block;width:100%;background:#244659;padding:13px;margin:9px 0;border-radius:12px}article button:first-of-type{background:var(--gold);color:#142d37}article small{color:#72ead2;letter-spacing:2px}a{color:#b6d9ff;font-size:13px}svg{vertical-align:middle}@media(max-height:530px){#stick,#actions{zoom:.8;bottom:16px}#team{zoom:.8}#hint{top:14px}article{padding:13px 22px}article button{padding:8px}}
+#actions #raise{position:relative;isolation:isolate;overflow:visible;width:94px;height:94px;color:#bdc9d3;background:#253743ed;border:3px solid #758891;transition:box-shadow .16s;gap:0}
+#actions #raise b{font-size:18px;color:inherit;line-height:1.3}
+#actions #raise small{font-size:12px;color:inherit}
+#raise svg{width:22px;height:22px;margin-bottom:2px}
+#raise .lock,#raise.busy .cross{display:none}
+#raise.busy .lock{display:block}
+#actions #raise.busy{color:#ffdfab;border-color:#f4ae63;background:#482f27f7}
+#raise.busy::after{content:'';position:absolute;inset:-7px;border-radius:100%;background:conic-gradient(#ffdf96 var(--wait),#41281644 0);mask:radial-gradient(transparent 64%,black 66%);-webkit-mask:radial-gradient(transparent 64%,black 66%);pointer-events:none}
+#actions #raise.ready{background:#52ffce;color:#053c36;border-color:white;box-shadow:0 0 0 4px #00715b,0 0 22px 7px #31ffceaa}
+#raise.ready::after{content:'';inset:-6px;border:3px solid #efffff;position:absolute;border-radius:50%;animation:pulse 1.3s ease-out infinite;pointer-events:none}
+@keyframes pulse{from{transform:scale(1);opacity:.95}to{transform:scale(1.34);opacity:0}}
+#raise em{display:none}
+#raise.ready em{display:block;position:absolute;bottom:calc(100% + 14px);right:-3px;padding:6px 11px;background:#053c36;color:#9fffde;border:1px solid #80ffca;border-radius:9px;white-space:nowrap;font-size:14px;font-style:normal;pointer-events:none}
+#raise em:after{content:'';position:absolute;bottom:-6px;left:50%;transform:rotate(45deg);width:11px;height:11px;background:#053c36;border-right:1px solid #80ffca;border-bottom:1px solid #80ffca}
+@media(prefers-reduced-motion:reduce){#raise.ready::after{animation:none}}
+#top #roster{width:auto;height:auto;font-size:14px;background:transparent;color:#8effe3;box-shadow:none;padding:9px 6px;margin:-9px -6px;white-space:nowrap}
+#mix{display:flex;gap:2px;height:5px;margin-top:7px;overflow:hidden;border-radius:4px}
+article button.choice{display:flex;align-items:center;gap:11px;padding:9px 11px;background:#203e50;color:white;text-align:left;margin:6px 0;border:1px solid transparent}
+article button.choice[aria-pressed=true]{background:#115449;border-color:#73ffcf}
+.choice i{width:15px;height:15px;border-radius:4px;box-shadow:inset 0 -3px #0002;flex:none}
+.choice strong{margin-left:auto;white-space:nowrap;font-size:13px}
+article .choice small{display:block;color:#c8dae2;letter-spacing:0;font-size:11px;font-weight:500;margin-top:2px}
+.choice:disabled{opacity:.58}
+article:has(.choice){padding:17px 18px}
+article:has(.choice) h2,article:has(.choice) p{margin:5px 0 10px}
+#top #goal{padding:9px 10px}
+#goal #wallet{font-size:12px;color:#73ffed;margin:5px -4px 0;padding:3px 4px;border-radius:7px;background:#0d444d;white-space:nowrap;transition:background .16s,color .16s}
+#goal #wallet.gain{background:#63ffdf;color:#073b39}
+#top #radar{position:static;padding:0;flex:0 1 82px;min-width:0;height:auto;aspect-ratio:1;margin-left:auto;background:#112f38dd;border-radius:12px;overflow:hidden}
+#top #team,#top #goal,#top #pause{flex-shrink:0}
+#top #goal{margin-left:0}
+@media(max-width:369px){#top #radar{display:none}#top #goal{margin-left:auto}}
+article:has(.tribes){padding:20px}
+article:has(.tribes) h2{margin:6px 0 14px}
+.tribes{display:flex;gap:8px}
+article .tribes button,article .champions button{background:#203c50;color:#adc4d4;border:1px solid #ffffff1a;margin:0;padding:10px}
+.tribes svg{display:block;width:36px;margin:0 auto 5px;stroke:var(--tone);stroke-width:4;fill:none;stroke-linejoin:round}
+article .tribes [aria-pressed=true],article .champions [aria-pressed=true]{border-color:var(--tone);color:white;background:#315267;box-shadow:inset 0 0 14px #ffffff0c}
+article .champions button{text-align:left;margin-top:10px;padding:13px}
+.champions em{float:right;font-size:13px;font-style:normal;color:var(--tone)}
+.champions small{display:block;letter-spacing:0;color:#cedee7;margin-top:6px;font-weight:400;font-size:13px}
+.lineup{margin:15px 0;color:#adc4d4;font-size:12px}
+.lineup b{color:#69edbd}
+.lineup div{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:8px 0 11px;text-align:center}
+.lineup span{padding:4px 0;background:#ffffff0d;border-radius:5px}
+article .start{background:#ffce55;color:#162d3c;font-size:17px;margin-bottom:0}
+#actions #cast{position:absolute;width:82px;height:82px;bottom:95px;left:-12px;background:#17233af2;border:3px solid var(--spell);color:var(--spell);box-shadow:0 0 0 4px #15354355;touch-action:none}
+#cast svg{width:23px;fill:currentColor}
+#actions #cast b{font-size:14px;color:inherit}
+#actions #cast small{font-size:11px}
+#actions #cast.cool{color:#c0cddb;border-color:#8595aa;background:#243545eb}
+#cast.cool:after{content:'';position:absolute;inset:-4px;border-radius:50%;background:conic-gradient(var(--spell) var(--fill),transparent 0);mask:radial-gradient(transparent 63%,black 65%);-webkit-mask:radial-gradient(transparent 63%,black 65%);pointer-events:none}
+#cast:active{transform:none}
+#raise.ready em{font-size:13px;padding:6px 8px}
+article .choice span{min-width:0;flex:1}
+article .choice strong{flex:none}
+@media(max-width:355px){#actions #cast{left:0;bottom:103px}#actions{right:8px}#stick{width:102px;height:102px;left:10px}}
+article .champions button{padding:10px 10px 10px 7px;min-height:87px}
+.champions img{float:left;width:68px;height:68px;margin-right:6px;object-fit:contain}
+.champions small{overflow:hidden;line-height:1.38}
+.champions em{font-size:12px}
+@media(max-width:365px){.champions img{width:55px;height:55px}.champions em{display:block;float:none;margin-top:3px}}
+</style><link rel="stylesheet" href="growth.css?v=1">
+<canvas id="view"></canvas><canvas id="fx"></canvas>
+<div id="top"><div id="team"><div class="line"><button id="roster">兵种 ›</button><strong id="count"></strong></div><div id="life"><i></i></div><div class="line"><small>英雄生命</small><small id="hp"></small></div><div id="mix"></div></div><canvas id="radar" width="160" height="160" aria-label="小地图，金边菱形是你，闪圈代表交战"></canvas><div id="goal"><div id="timer">岛 1 · 5:00</div><strong id="score"></strong><div id="wallet">♦ 灵魂 <b id="soulCount">0</b></div></div><button id="pause" aria-label="暂停与设置"><svg viewBox="0 0 24 24" width="22"><path stroke="white" stroke-width="5" d="M7 4v16M17 4v16"/></svg></button></div>
+<button id="xp"><span id="xpText"></span><span id="xpMode"></span><b>成长 ›</b><i id="xpBar"></i></button><div id="hint">拖动屏幕带队，靠近对手自动出击</div><div id="stick"><div id="knob"></div></div><div id="actions"><button id="cast"><svg viewBox="0 0 24 24"><path d="M12 0l3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/></svg><b></b><small></small></button><button id="dash"><b>冲刺</b><small>按住收队</small></button><button id="raise"><em></em><svg class="cross" viewBox="0 0 24 24" fill="currentColor"><path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z"/></svg><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v4"/></svg><b>复活</b><small></small></button></div>
+<div id="modal" hidden><article></article></div>
+<script src="three.min.js"></script><script src="armies.js?v=12"></script><script src="effects.js?v=11"></script><script src="growth.js?v=1"></script><script src="game.js?v=1"></script></html>

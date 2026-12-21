@@ -1,0 +1,15 @@
+#xp{position:absolute;top:calc(max(14px,env(safe-area-inset-top)) + 102px);left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;width:min(94%,366px);height:36px;border-radius:10px;background:#112939ee;padding:0 12px 4px;font-size:13px;overflow:hidden}
+#xp i{position:absolute;left:0;bottom:0;height:4px;background:#70ffde;transition:width .2s}
+#xpMode{color:#8fffe1;font-size:12px}#xp b{color:var(--gold)}
+#hint{top:calc(max(14px,env(safe-area-inset-top)) + 146px);max-width:96%;padding:6px 9px;white-space:normal;text-align:center}
+article:has(.talent),article:has(.path){padding:18px}
+article button.talent,article button.path{padding:13px;text-align:left;color:#fff;background:#203e50;border:1px solid #456270}
+article .talent span{float:left;text-align:center;width:40px;line-height:40px;border-radius:11px;margin-right:12px;color:#172f3f;background:#ffba7b;font-size:20px}
+.talent:nth-of-type(2) span{background:#9bcfff}.talent:nth-of-type(3) span{background:#78ffda}
+.talent small,.path span{display:block;letter-spacing:0;margin-top:3px;line-height:1.5;font-size:13px}
+.path .done{color:#74fbd5}.path .later{color:#a3b8c2}
+article button.path:not(:disabled){border-color:#fac354}
+.path strong{float:right;font-size:14px}article button:disabled:not(.path){opacity:.55}
+@media(max-height:550px) and (min-width:640px){#xp{top:12px;width:276px}#hint{top:55px}#top #radar{max-width:60px}}
+@media(max-width:350px){#top{gap:4px;left:5px;right:5px}#top #goal{padding:8px 5px}#xp{font-size:12px;padding-inline:6px}}
+#goal #timer{font-size:12px;white-space:nowrap}#modal{backdrop-filter:none;background:#081e2bb8}
