@@ -112,7 +112,7 @@ function cullScenery(){
   batch.send()
  }
 }
-const teal=0x1168ef,red=0xee493f,gold=0xffc33a
+const gold=0xffc33a
 let player,groups,units,sparks,labels,souls,earned,defeated,attack,cap,time,clock,rest,energy,stop,mode,tipTime,level,first,serial=0,marching,shake=0;
 let saved=0;try{saved=Number(localStorage.getItem('legion-guards-1'))||0}catch{}
 const keys=new Set(),stick={id:null,x:0,y:0,u:0,v:0};let dashId=null,run=false
@@ -157,7 +157,7 @@ function roster(){
   const b=document.createElement('button')
   b.className='choice';b.disabled=locked
   b.setAttribute('aria-pressed',String(focus===i))
-  b.innerHTML='<i style="background:'+color+'"></i><span>'+title+'<small>'+desc+'</small></span><strong>'+(locked?'击破 '+roles[i].unlock+' 队':i<0?'自动':nums[i]+' 人')+'</strong>'
+  b.innerHTML='<i style="background:'+color+'"></i><span>'+title+'<small>'+desc+'</small></span><strong>'+(locked?'剩 '+(7-roles[i].unlock)+' 队':i<0?'自动':nums[i]+' 人')+'</strong>'
   b.onclick=()=>{focus=i;close();hint('复活补兵 · '+(roles[i]?.name||'均衡混编'))}
   card.appendChild(b)
  }
@@ -170,14 +170,16 @@ function roster(){
 $('roster').onclick=roster
 
 function make(g,x,z,hero=false){
- let maxhp=hero?(g.id===0?200:53+g.id*8):(g.id?26+g.id:41)
+ let maxhp=hero?(g.id===0?220:131+g.id*6):(g.id?31+g.id:41)
  const kind=hero?-1:recruit(g),role=roles[kind]
  if(role)maxhp=round(maxhp*role.hp)
  let a={g,x,z,kind,range:role?.range||0,charge:0,rushCD:0,id:serial++,hero,hp:maxhp,maxhp,r:hero?.79:.433,vx:0,vz:0,yaw:g.id?pi:0,cd:rand(.05,.45),pulse:0,blink:0,phase:rand(0,tau),target:null,lock:0,trail:rand(.25,1),stride:0,spawn:0}
  units.push(a);g.members.push(a);return a
 }
 function army(id,x,z,n){
- const g={id,x,z,n,members:[],history:[],alert:0,active:false,angle:rand(0,tau)}
+ const [name,color,bg]=banners[id]
+ const g={id,name,color,bg,dark:parseInt(bg.slice(1),16),members:[],history:[],foes:[],side:Math.random()<.5?-1:1,
+  escape:0,regroup:0,nextEscape:0,reserve:0,refill:0,tagged:-10,lastFight:-10,kills:0,assists:0}
  g.h=make(g,x,z,true);groups.push(g)
  for(let i=0;i<n;i++){let q=i*2.4,r=1.25+.23*sqrt(i)+.043*i;make(g,x+r*cos(q),z+r*sin(q))}
  return g
@@ -227,12 +229,13 @@ function drawSouls(){
  ctx.restore()
 }
 function reset(){
+ startTime=0;feed=[];nearby=0
  wisps=[];chainGain=0;lastGain=lastArrival=-10
  focus=-1;shots=[];revival=null;readyLast=false
  units=[];groups=[];sparks=[];labels=[];souls=earned=defeated=0;cap=28;attack=1;level=0;energy=1;rest=0;time=0;stop=false;mode='play';first=true;zoom=1;shake=0
  player=army(0,0,6,16+min(10,saved*2));cx=0;cz=6
- ;[[0,-4,9],[-14,3,13],[15,2,16],[-15,-17,21],[14,-17,26],[4,25,32]].forEach(([x,z,n],i)=>army(i+1,x,z,n))
- $('modal').hidden=true;hint('拖动英雄自动交战 · 点左上角「兵种」编队',7)
+ ;[[-5,-3,13],[5,-3,14],[-21,6,17],[-16,21,18],[18,-20,20],[22,-6,21]].forEach(([x,z,n],i)=>army(i+1,x,z,n))
+ $('modal').hidden=true;hint('七军混战 · 拖动开战，活到最后',7)
 }
 function release(){
  stick.id=dashId=null;stick.u=stick.v=0;keys.clear();$('stick').removeAttribute('style');$('knob').style.transform='';$('dash').className=''
@@ -245,15 +248,15 @@ function show(title,line,buttons){
 }
 function pause(){
  if(stop)return
- show('暂停','拖动屏幕控制金冠英雄。松手聚拢，接敌自动出击。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。消灭六支红军即可获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%',[['继续战斗',()=>{}],['重新开局',reset]])
+ show('暂停','拖动屏幕控制金冠英雄。松手聚拢，接敌自动出击。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。六支 AI 军团也会相互厮杀。地图上金边菱形是你，闪圈代表交战。击杀士兵得灵魂，助攻击破英雄得 1 魂。剩 5 队和 3 队时强化，存活到最后获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%',[['继续战斗',()=>{}],['重新开局',reset]])
 }
 function finish(win){
- mode='over';if(defeated){saved=min(5,saved+1);try{localStorage.setItem('legion-guards-1',saved)}catch{}}
- show(win?'全岛胜利':'英雄倒下了','击破 '+defeated+' / 6 支敌军，收集 '+earned+' 个灵魂。<br>每轮至少打赢一场就能留下 2 名老兵，最多 10 名。下轮以 '+(16+saved*2)+' 名士兵开局。',[['再次出征',reset]])
+ mode='over';if(player.kills||player.assists||win){saved=min(5,saved+1);try{localStorage.setItem('legion-guards-1',saved)}catch{}}
+ show(win?'全岛第一':'本局第 '+min(7,groups.length+1)+' 名','击破 '+player.kills+' 队 · 助攻 '+player.assists+' 次 · 收集 '+earned+' 魂。<br>击破、助攻或获胜可留下 2 名老兵。下轮以 '+(16+saved*2)+' 名士兵开局。',[['再次出征',reset]])
 }
 function upgrade(){
  level++;let heal=()=>{for(let a of player.members)a.hp=min(a.maxhp,a.hp+a.maxhp*.24);hint('全军恢复 24% 生命',1.5)}
- show('拿下第 '+defeated+' 支敌军','解锁'+(defeated===2?'冠军骑士':'大天使')+'，可在兵种中指定补充。<br>选一项本轮强化。全军同时恢复 24% 生命。<br>现有 '+souls+' 个灵魂，回到战场后点「复活」补兵。',[['扩编　人口上限 '+cap+' → '+(cap+12),()=>{cap+=12;heal()}],['磨砺　全军攻击 +30%',()=>{attack+=.3;heal()}]])
+ show('还剩 '+groups.length+' 支军团','解锁'+(level===1?'冠军骑士':'大天使')+'，可在兵种中指定补充。<br>选一项本轮强化。全军同时恢复 24% 生命。<br>现有 '+souls+' 个灵魂，回到战场后点「复活」补兵。',[['扩编　人口上限 '+cap+' → '+(cap+12),()=>{cap+=12;heal()}],['磨砺　全军攻击 +30%',()=>{attack+=.3;heal()}]])
 }
 let revival=null,readyLast=false
 function available(){
@@ -324,7 +327,7 @@ function revive(){
  if(stop)return
  if(player.members.length>cap)return hint('兵力已满，下次升级可选扩编')
  if(rest>0)return hint('仍在交战，按住冲刺拉开距离')
- if(!souls)return hint('消灭红色士兵可收集灵魂')
+ if(!souls)return hint('击杀其他军团的士兵可收集灵魂')
  let n=available()
  if(n<=0)return
  revival={x:player.h.x,z:player.h.z,start:time,units:[]}
@@ -367,34 +370,88 @@ function steer(a,x,z,speed,k,dt){
  let n=max(1,hypot(x,z)/speed),f=1-Math.exp(-dt*k)
  a.vx+=(x/n-a.vx)*f;a.vz+=(z/n-a.vz)*f
 }
-const enemies=[]
+// Each commander plans independently. Soldiers can still switch to nearer threats.
+const banners=[
+ ['你',0x1168ef,'#11448b'],['赤焰',0xf13937,'#9e2937'],['夜鸦',0x9741eb,'#5a279a'],
+ ['青松',0x12b96c,'#096245'],['琥珀',0xff9321,'#964608'],['蔷薇',0xef4195,'#9c205f'],['玄铁',0x384659,'#283545']
+]
+let startTime=0,feed=[],nearby=0
+function plan(g,dt){
+ const h=g.h
+ if(first){steer(h,0,0,1,8,dt);return}
+ const age=time-startTime
+ if(!g.mark||g.mark.h.hp<=0||time>=g.think){
+  g.think=time+rand(.55,.98)
+  let best=Infinity
+  for(const other of groups){
+   if(other===g||other.h.hp<=0)continue
+   const d=dist(h,other.h)
+   const weakness=1-other.h.hp/other.h.maxhp
+   const risk=clamp((other.members.length-g.members.length)*.24,-3,4)
+   const opening=(age<3&&other.id===(g.id%2?g.id+1:g.id-1))?7:0
+   const score=d+risk-weakness*6-(other===g.mark?3:0)-opening
+    -(time-other.lastFight<2?g.id%2?4:1:0)+rand(-1,1)
+   if(score<best){g.mark=other;best=score}
+  }
+  if(!g.mark)return
+  if(time>g.nextEscape&&dist(h,g.mark.h)<6.5&&
+    (h.hp<h.maxhp*.36||g.members.length<g.mark.members.length*.53)){
+   g.escape=time+1.55;g.nextEscape=time+9;g.side*=-1
+  }
+ }
+ if(!g.mark)return
+ const b=g.mark.h,dx=b.x-h.x,dz=b.z-h.z,d=max(.01,hypot(dx,dz))
+ const fleeing=time<g.escape||time<g.regroup
+ const flank=g.side*(d<4?1.55:d<12?2.4:.7)
+ let speed=3.1+g.id%3*.39
+ if(fleeing)speed=6.6
+ const standoff=g.id%2?2.45:3.55
+ const drive=fleeing?-6:h.hp>h.maxhp*.55&&b.hp<b.maxhp*.31?4:clamp((d-standoff)*2,-2,speed)
+ const edge=v=>clamp(v,-24,24)-v
+ const lead=d>5&&!fleeing?.23:0
+ steer(h,(dx*drive-dz*flank)/d+edge(h.x)*2+b.vx*lead,
+  (dz*drive+dx*flank)/d+edge(h.z)*2+b.vz*lead,speed,6,dt)
+ if(time-g.lastFight>1.25){
+  h.hp=min(h.maxhp,h.hp+4*dt)
+  if(g.reserve>=2&&g.members.length<29&&time>g.refill){
+   g.refill=time+.23;g.reserve-=2
+   const recruit=make(g,h.x+rand(-1,1),h.z+rand(-1,1));recruit.spawn=.4
+  }
+ }
+}
 function target(a,limit){
- let best=null,d=limit,arr=a.g.id?player.members:enemies
- for(let b of arr){
- if((b.g.id===0)===(a.g.id===0)||b.hp<=0)continue
- if(!(a.g.id?a.g:b.g).active)continue
- let dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz
- if(l>d*d)continue
- let score=sqrt(l)+(b.hero&&b.g.members.length>2?.42:0)-(a.target===b?.25:0)
- if(score<d){best=b;d=score}
+ let best=null,d=limit
+ for(const group of a.g.foes)for(const b of group.members){
+  if(b.hp<=0)continue
+  const dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz
+  if(l>limit*limit)continue
+  const score=sqrt(l)+(b.hero&&group.members.length>2?.42:0)-(a.target===b?.28:0)
+   -(group===a.g.mark?.3:0)-(b.hp<b.maxhp*.27?.46:0)
+  if(score<d){best=b;d=score}
  }
  return best
+}
+function engage(a,b){
+ a.g.lastFight=b.g.lastFight=time
+ if(!a.g.id||!b.g.id)rest=.93
 }
 function hit(a,b,dmg,power=0){
  if(b.hp<=0)return
  const d=max(.1,dist(a,b))
- b.hp-=dmg*(a.g.id?1:attack)*(a.blessed?1.25:1)
+ engage(a,b);b.killer=a.g
+ if(!a.g.id)b.g.tagged=time
+ b.hp-=dmg*(a.g.id?(b.g.id?.74:1):attack)*(a.blessed?1.25:1)
  b.blink=.13
  power*=b.hero?.26:1
  b.vx+=power*(b.x-a.x)/d;b.vz+=power*(b.z-a.z)/d
- burst(b,0xffefad,3);rest=.93
+ if(dist(b,player.h)<16)burst(b,0xffefad,3)
  if(b.hero&&!b.g.id)shake=.14
 }
 function shoot(a,b,heal=false){
  shots.push({a,b,heal,x:a.x,z:a.z,t:0,duration:.09+dist(a,b)*.037})
  a.cd=heal?1.18:a.kind===4?1.7:a.kind===1?1.05:.95
  a.pulse=.23
- if(!heal)rest=.93
+ if(!heal)engage(a,b)
 }
 function impact({a,b,heal}){
  if(heal){
@@ -402,7 +459,7 @@ function impact({a,b,heal}){
   b.hp=min(b.maxhp,b.hp+(a.g.id?6:10));burst(b,0x53ffad,6)
  }else if(a.kind===4){
   burst(b,0xff8025,12)
-  for(const v of b.g.members)if(dist(v,b)<1.65)hit(a,v,a.g.id?5:8,1)
+  for(const g of groups)if(g!==a.g&&dist(g.h,b)<12)for(const v of g.members)if(dist(v,b)<1.65)hit(a,v,a.g.id?5:8,1)
  }else hit(a,b,a.kind===1?(a.g.id?7:11):(a.g.id?3:5),.5)
 }
 function fight(a,b,d){
@@ -414,7 +471,7 @@ function fight(a,b,d){
  hit(a,b,(ours?(a.hero?15:8):(a.hero?9:5.5))*(charge?1.55:1),charge?7:2.2)
  if(a.kind===3||charge&&a.kind===5){
   const dx=(b.x-a.x)/max(d,.01),dz=(b.z-a.z)/max(d,.01)
-  for(const v of b.g.members){
+  for(const g of groups)if(g!==a.g&&dist(g.h,b)<12)for(const v of g.members){
    if(v===b)continue
    const x=v.x-a.x,z=v.z-a.z,along=x*dx+z*dz
    if(charge?dist(b,v)<1.8:along>0&&along<3.25&&abs(x*dz-z*dx)<.64)hit(a,v,ours?6:4,charge?6:1)
@@ -439,21 +496,19 @@ function physics(dt){
  energy=clamp(energy+(run?-.32:wants?0:.19)*dt,0,1)
  if(run)speed=9.7
  marching=d>.08
- if(marching&&first){first=false;hint('松手聚拢，按住冲刺可召回全队',3)}
- enemies.length=0
+ if(marching&&first){first=false;startTime=time;hint('按住冲刺收队 · 脱战后复活',2)}
+ nearby=0
  steer(h,speed*u/max(1,d),speed*v/max(1,d),speed,12,dt)
  for(let g of groups){
  g.angels=g.members.filter(v=>v.kind===6)
  let leader=g.h
- if(g.id){
- let dl=dist(h,leader),home=hypot(leader.x-g.x,leader.z-g.z)
- if(!first&&dl<8.1||g.members.some(a=>a.blink>0))g.alert=3.2
- g.alert-=dt;g.active=g.alert>0&&home<9.4&&dl<12
- if(g.active)enemies.push(...g.members)
- let q=time*.39+g.angle
- let ax=g.active?h.x:g.x+1.48*cos(q),az=g.active?h.z:g.z+1.32*sin(q)
- let mult=g.active&&dl<2.15?.06:1
- steer(leader,(ax-leader.x)*mult,(az-leader.z)*mult,g.active?2.65:1.7,5,dt)
+ if(g.id)plan(g,dt)
+ g.foes.length=0
+ if(!first)for(const other of groups){
+  if(g===other)continue
+  const range=dist(leader,other.h)
+  if(range<10.5)g.foes.push(other)
+  if(!g.id&&range<13)nearby++
  }
  // A delay line traces the leader's actual path, retaining the bends.
  g.history.unshift([leader.x,leader.z]);if(g.history.length>64)g.history.pop()
@@ -463,14 +518,14 @@ function physics(dt){
  a.blessed=a.g.angels.some(v=>v.hp>0&&dist(a,v)<4.6)
  a.charge=max(0,a.charge-dt);a.rushCD=max(0,a.rushCD-dt);a.cd=max(0,a.cd-dt)
  a.blink=max(0,a.blink-dt);a.pulse=max(0,a.pulse-dt);a.lock=max(0,a.lock-dt);a.spawn=max(0,a.spawn-dt)
- const hero=a.g.h,ours=!a.g.id,recall=ours&&run,away=dist(hero,a)
+ const hero=a.g.h,ours=!a.g.id,recall=ours?run:(time<a.g.escape||time<a.g.regroup),away=dist(hero,a)
  if(recall||away>(ours?8.3:7.5)||a.target?.hp<=0)a.target=null
- if(!recall&&(ours?enemies.length:a.g.active)&&a.lock<=0&&away<7.1){
+ if(!recall&&a.g.foes.length&&a.lock<=0&&away<7.1){
  a.lock=rand(.09,.18);a.target=target(a,a.hero?2.2:a.range?7:ours?6.1:4.4)
  }
  let b=a.target
- if(b&&(dist(b,hero)>9.8||!(ours?b.g:a.g).active))b=a.target=null
- if(a.kind===2&&!recall&&a.cd<=0&&(ours||a.g.active)){
+ if(b&&(dist(b,hero)>9.8||!a.g.foes.includes(b.g)))b=a.target=null
+ if(a.kind===2&&!recall&&a.cd<=0&&(ours||!first)){
   let ally=null,lowest=.96
   for(const v of a.g.members){
    if(v.hp>0&&v.hp/v.maxhp<lowest&&dist(a,v)<5&&!shots.some(s=>s.heal&&s.b===v)){
@@ -542,21 +597,35 @@ function physics(dt){
  let angle=a.target?atan2(a.target.x-a.x,a.target.z-a.z):v>.25?atan2(a.vx,a.vz):a.yaw
  a.yaw+=atan2(sin(angle-a.yaw),cos(angle-a.yaw))*min(1,dt*14)
  }
- for(let a of units)if(a.hp<=0){
- burst(a,a.g.id?0xff7145:0x54b6ff)
- if(a.g.id&&!a.hero)collect(a)
+ for(const a of units)if(a.hp<=0&&!a.hero){
+  if(dist(a,h)<16)burst(a,a.g.color)
+  if(a.killer===player)collect(a)
+  else if(a.killer)a.killer.reserve++
  }
- if(h.hp<=0){finish(false);return}
- let won=false
- for(let g of groups){
- g.members=g.members.filter(a=>a.hp>0)
- if(g.id&&g.h.hp<=0){
- for(let a of g.members){a.hp=0;collect(a);burst(a,0x54ffdf,2)}
- defeated++;won=true;pop(g.h,'击破！','#ffe782');shake=.14
- }
+ for(const g of groups){
+  g.members=g.members.filter(a=>a.hp>0)
+  if(!g.id||g.h.hp>0)continue
+  const killer=g.h.killer,ours=killer===player
+  const assist=!ours&&time-g.tagged<3.5&&dist(g.h,h)<12
+  if(!ours&&killer.h.hp>0&&killer.h.hp<killer.h.maxhp*.65)killer.regroup=time+1.1
+  if(ours)player.kills++
+  if(assist)player.assists++
+  for(const a of g.members){
+   a.hp=0
+   if(ours)collect(a)
+   else killer.reserve++
+   if(dist(a,h)<16)burst(a,g.color,2)
+  }
+  if(assist)collect(g.h)
+  defeated++
+  feed.unshift({text:killer.name+'  击破  '+g.name+(assist?'  ·  助攻':''),bg:killer.bg,end:time+3.8})
+  feed.length=min(2,feed.length)
+  if(ours||assist){pop(g.h,ours?'击破！':'助攻 +1 魂','#ffe782');shake=.14}
  }
  groups=groups.filter(g=>g.h.hp>0);units=units.filter(a=>a.hp>0)
- if(won){if(defeated===6)finish(true);else if(defeated%2===0)upgrade();else hint('敌方英雄倒下！脱战后点复活补兵',3)}
+ if(h.hp<=0){finish(false);return}
+ if(groups.length===1){finish(true);return}
+ if(level<2&&defeated>=(level+1)*2)upgrade()
  if(rest===0){h.hp=min(h.maxhp,h.hp+4*dt)}
  if(wisps.length){
   const before=wisps.length
@@ -570,11 +639,11 @@ function physics(dt){
 function drawUnit(a){
  let hero=a.hero,ours=a.g.id===0,x=a.x,z=a.z,y=a.yaw,s=(hero?1.57:1)*(1-a.spawn*1.6),speed=min(1,hypot(a.vx,a.vz)/3)
  let h=.04+.106*abs(sin(a.stride))*speed+.014*sin(time*3+a.phase),atk=sin(pi*a.pulse/.23)
- let color=a.blink>.06?0xfff5cb:ours?teal:red,dark=ours?0x133987:0x812c40
+ let color=a.blink>.06?0xfff5cb:a.g.color,dark=a.g.dark
  dots(null,x+.106,.025,z-.06,s*.96,.019,s*.81)
  if(hero){
- rings(ours?0xffe16a:0xff7967,x,.038,z,.95,1,.95)
- rings(ours?0x166eff:0xc43c36,x,.04,z,.82,1,.82)
+ rings(ours?0xffe16a:a.g.color,x,.038,z,.95,1,.95)
+ rings(ours?0x166eff:dark,x,.04,z,.82,1,.82)
  }
  const f=sin(y),c=cos(y)
  function part(k,side,up,forward,w,b,d,tilt=0){
@@ -584,7 +653,7 @@ function drawUnit(a){
  }
  for(let j of [-1,1])part(dark,j*.142,.106,j*.146*sin(a.stride)*speed,.195,.18,.24)
  part(color,0,.386,0,.57,.5,.5)
- part(ours?0xb3dbff:0xffb3a0,0,.55,.01,.63,.09,.55)
+ part(ours?0xb3dbff:dark,0,.55,.01,.63,.09,.55)
  part(color,0,.745,0,.64,.398,.583)
  part(0x132435,0,.723,.281,.51,.158,.053)
  for(let j of [-1,1])part(0xfff0cd,j*.124,.736,.313,.071,.074,.025)
@@ -636,7 +705,32 @@ function badge(x,y,msg,bg,color='#fff',r=12){
  ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect(x-w/2,y-11,w,22,11);ctx.fill()
  ctx.fillStyle=color;ctx.fillText(msg,x,y)
 }
+const radar=$('radar').getContext('2d')
+let radarTime=-1
+function drawRadar(){
+ if(!stop&&time>=radarTime&&time-radarTime<.08)return
+ radarTime=time
+ radar.clearRect(0,0,160,160)
+ radar.strokeStyle='#98dec42b';radar.lineWidth=2
+ for(let i=40;i<160;i+=40){
+  radar.beginPath();radar.moveTo(i,0);radar.lineTo(i,160);radar.moveTo(0,i);radar.lineTo(160,i);radar.stroke()
+ }
+ for(let i=groups.length-1;i>=0;i--){
+  const g=groups[i],x=80+g.h.x*2.35,y=80+g.h.z*2.35
+  if(time-g.lastFight<.75){
+   radar.strokeStyle='#ffcf63';radar.lineWidth=3
+   radar.beginPath();radar.arc(x,y,14+sin(time*9)*4,0,tau);radar.stroke()
+  }
+  radar.fillStyle=g.id?'#'+g.color.toString(16).padStart(6,'0'):'#6ccfff'
+  radar.lineWidth=g.id?2:4;radar.strokeStyle=g.id?'#eeeeee':'#ffde59'
+  radar.beginPath()
+  if(g.id)radar.arc(x,y,8,0,tau)
+  else{radar.moveTo(x,y-12);radar.lineTo(x+11,y);radar.lineTo(x,y+12);radar.lineTo(x-11,y);radar.closePath()}
+  radar.fill();radar.stroke()
+ }
+}
 function overlay(){
+ drawRadar()
  ctx.clearRect(0,0,W,H)
  if(marching&&!stop){
  let v=atan2(player.h.vx,-player.h.vz),[x,y]=project(player.h.x,player.h.z)
@@ -651,8 +745,8 @@ function overlay(){
  if(x<-1||x>W+1||y<0||y>H)continue
  let w=a.hero?55:max(12,pixel*.54)
  ctx.fillStyle='#182935';ctx.fillRect(x-w/2-1,y-1,w+2,a.hero?7:5)
- ctx.fillStyle=a.g.id?'#ff655d':'#50edb1';ctx.fillRect(x-w/2,y,w*max(0,a.hp)/a.maxhp,a.hero?5:3)
- if(a.hero&&a.g.id&&y>110&&y<H-130)badge(x,y-16,'敌军 '+(a.g.members.length-1),'#982f39ef')
+ ctx.fillStyle=a.g.id?'#ffb66a':'#50edb1';ctx.fillRect(x-w/2,y,w*max(0,a.hp)/a.maxhp,a.hero?5:3)
+ if(a.hero&&a.g.id&&y>110&&y<H-130)badge(clamp(x,40,W-40),y-16,a.g.name+' '+(a.g.members.length-1),a.g.bg)
  if(a.hero&&!a.g.id&&first)badge(x,y-16,'你','#14385c')
  }
  const used=[]
@@ -663,11 +757,15 @@ function overlay(){
  if(k<=1||abs(dx)<W/2-20&&dy>0&&dy<H/2-low+50)continue
  x=W/2+dx/k;y=H/2+dy/k
  if(used.some(p=>hypot(p[0]-x,p[1]-y)<47))continue
- used.push([x,y]);ctx.save();ctx.translate(x,y);ctx.rotate(atan2(dy,dx));ctx.beginPath();ctx.moveTo(24,0);ctx.lineTo(13,-7);ctx.lineTo(13,7);ctx.fillStyle='#aa3540';ctx.fill();ctx.restore();badge(x,y,String(g.members.length-1),'#982f39ed')
+ used.push([x,y]);ctx.save();ctx.translate(x,y);ctx.rotate(atan2(dy,dx));ctx.beginPath();ctx.moveTo(24,0);ctx.lineTo(13,-7);ctx.lineTo(13,7);ctx.fillStyle=g.bg;ctx.fill();ctx.restore();badge(x,y,String(g.members.length-1),g.bg)
  }
  for(let p of labels){let [x,y]=project(p.x,p.z,2.8+p.t);badge(x,y,p.text,'#142d3b',p.color,15)}
  const change=(o,s)=>{if(o.textContent!==s)o.textContent=s}
- change($('count'),(player.members.length-1)+' / '+cap);change($('score'),defeated+' / 6')
+ change($('count'),(player.members.length-1)+' / '+cap);change($('score'),groups.length+' / 7')
+ for(let i=0;i<feed.length;i++)if(feed[i].end>time){
+  const msg=feed[i]
+  badge(W/2,(H<500?63:tipTime>0?176:136)+i*25,msg.text,msg.bg,'#fff',12)
+ }
  let pct=round(100*max(0,player.h.hp)/player.h.maxhp)+'%';change($('hp'),pct);$('life').firstChild.style.width=pct
  change($('dash').lastChild,run?'收队中':energy<.995?round(energy*100)+'%':'按住收队')
  $('dash').classList.toggle('on',run)
@@ -686,7 +784,7 @@ function draw(dt){
  let h=player.h
  let k=1-Math.exp(-dt*7)
  cx+=(h.x+h.vx*.18-cx)*k;cz+=(h.z+h.vz*.18-cz)*k
- zoom+=(1+max(0,player.members.length-17)*.009-zoom)*dt*2
+ zoom+=(1+min(.35,nearby*.12)+max(0,player.members.length-17)*.009-zoom)*dt*2
  span=max(15*W/H,15.6)*zoom;pixel=W/span
  cam.left=-span/2;cam.right=span/2;cam.top=H/pixel/2;cam.bottom=-cam.top
  cam.position.set(cx+rand(-shake,shake)*.38,tilt*58,cz+rise*58)
