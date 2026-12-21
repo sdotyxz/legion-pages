@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#103c34">
+<title>军团越打越大 · Legion 增量玩法图解</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:64px;--ink:#143b34;--line:#d4dcd2;--green:#08715c;--orange:#b74116;--lime:#ddfc84}
+body{margin:0;color:var(--ink);background:#f8f7ef;font:16px/1.65 system-ui,"PingFang SC","Microsoft Yahei",sans-serif}
+a{color:var(--green);text-underline-offset:4px}a,button,select,summary{cursor:pointer}h1,h2,h3,p,figure{margin:0}p{margin-top:10px}button,select{font:inherit;color:inherit}button{border:none}header,footer{background:#103c34;color:#fffdf0}
+.wrap,section,nav div{width:min(92%,990px);margin:auto}header .wrap{padding:24px 0 36px}
+.top,nav div,.row,summary,.foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top{font:700 13px monospace;letter-spacing:2px;color:var(--lime)}.top a,footer a{color:inherit;letter-spacing:0;font:600 15px system-ui}
+.hero,.pair,.cols{display:grid;grid-template-columns:1fr 1fr;gap:22px}.hero{align-items:center;padding-top:34px}
+h1{font-size:clamp(34px,4.9vw,54px);line-height:1.24;letter-spacing:-.03em}em{font-style:normal;color:var(--lime)}header p{color:#d5e7d9;max-width:26em}
+nav{position:sticky;top:0;z-index:2;background:#fffef6f7;border-bottom:1px solid var(--line)}nav div{justify-content:space-around;gap:0}nav a{font-size:15px;color:var(--ink);padding:14px 0 11px;font-weight:700;text-decoration:none;border-bottom:3px solid transparent}nav a.on{border-color:#e76f36;color:var(--orange)}
+section{padding:44px 0;border-bottom:1px solid var(--line)}.tag{font:bold 13px monospace;color:var(--orange);letter-spacing:1px}h2{font-size:clamp(24px,3vw,32px);margin:6px 0 15px;line-height:1.4}
+h3{font-size:18px;margin:16px 0 4px}.small,figcaption{font-size:13px;color:#536b64;margin-top:12px}.scene{border-radius:20px;background:#205548;overflow:hidden;border:1px solid #44806b}
+svg{display:block;width:100%}.switch{display:flex;gap:5px;padding:6px}.switch button{flex:1;background:transparent;color:#fff;padding:10px 0;border-radius:11px;font-size:15px;font-weight:bold}.switch button[aria-pressed=true]{background:var(--lime);color:#113f32}.stage{padding:10px 16px 18px;min-height:90px;font-size:15px}.stage b{display:block;color:var(--lime)}
+.live{display:grid;grid-template-columns:minmax(110px,28%) 1fr;gap:22px;align-items:center;margin-top:24px}.live img{display:block;width:100%;border-radius:14px}.live button,.shot{background:none;padding:0}.live h3{margin-top:0}.compare{margin-top:18px}.compare div{padding:12px 0;border-top:1px solid var(--line)}.compare b{display:block;color:var(--orange)}.compare div+div b{color:var(--green)}
+.loop{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0}.loop div{background:#e4eddf;border-radius:14px;padding:16px}.loop b{display:block;font-size:18px}.loop span{font:700 13px monospace;color:var(--green)}
+select{background:white;border-radius:10px;border:1px solid #afbcaf;font-size:16px;font-weight:700;padding:11px 4px;width:100%;min-width:0}.pair{margin:19px 0 10px}.pair article{min-width:0}.shot{width:100%;display:block;position:relative;margin:10px 0}.shot img{display:block;width:100%;aspect-ratio:600/337;border-radius:10px}.shot:after{content:'⤢';position:absolute;right:5px;bottom:5px;background:#132821db;color:white;padding:0 6px;border-radius:5px}
+dl,dd{margin:0}dt{border-top:1px solid var(--line);margin:14px 0 5px;padding-top:10px;color:var(--green);font-size:14px;font-weight:700}dd{font-size:15px}.stat{font-size:14px}.stat b{color:var(--green);font-size:20px}.links{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.links button{font-size:14px;padding:9px 13px;background:#e3eadf;border-radius:22px}
+details{border-top:1px solid var(--line)}summary{padding:17px 0;font-size:17px;font-weight:700;list-style:none;justify-content:flex-start}summary::-webkit-details-marker{display:none}summary:after{content:'＋';margin-left:auto;color:var(--green)}details[open] summary:after{content:'−'}summary span{font:700 13px monospace;color:var(--orange)}.inside{padding:0 0 20px}.inside b{color:var(--green)}.inside p{margin:0 0 10px}.note{background:#eeecdc;padding:14px 17px;border-radius:12px;font-size:15px;margin:14px 0}.card{border-radius:14px;background:white;border:1px solid var(--line);padding:16px}.card h3{margin:0}.cols{gap:10px;margin:16px 0}.bar{height:10px;background:#e4e7dd;border-radius:10px;margin:7px 0 15px;overflow:hidden}.bar i{display:block;background:#10836a;height:100%}.foot{padding:30px 0}dialog{border:0;padding:12px;width:min(96vw,980px);background:#103c34;color:white;border-radius:15px}dialog::backdrop{background:#031811dc}dialog img{display:block;width:100%;max-height:76dvh;object-fit:contain;margin-top:10px}dialog button{font-size:15px;padding:9px 14px;border-radius:9px;background:var(--lime);color:var(--ink)}
+@media(max-width:750px){.hero,.cols{grid-template-columns:1fr}.hero{padding-top:22px;gap:18px}header .wrap{padding:18px 0 20px}.scene svg{max-height:235px}section{padding:30px 0}.live{gap:14px;font-size:15px;grid-template-columns:32% 1fr}.loop{gap:6px}.loop div{padding:10px 8px;font-size:14px}.loop b{font-size:16px}.pair{gap:12px}.stat b{display:block}.stat{font-size:13px}nav a{font-size:14px}summary{font-size:16px}.foot{font-size:14px}.top{letter-spacing:1px}.compare div{padding:8px 0}.stage{min-height:95px}}
+</style>
+<header id="top"><div class="wrap">
+<div class="top"><span>LEGION / 设计研究　01</span><a href="../play/?v=12">试玩现版 ↗</a></div>
+<div class="hero"><div><h1>军团越打越大，<br><em>满员后怎么继续变强？</em></h1>
+<p>先让灵魂有第二种用途。缺人时补兵，满员时投资收集和进化。下一场遭遇战，就能看出这笔投资值不值。</p></div>
+<div class="scene">
+<div class="switch" aria-label="切换军团成长阶段"><button>开局</button><button>满员</button><button>进化后</button></div>
+<svg viewBox="0 0 400 208" role="img" aria-label="军团进化概念图">
+<defs>
+<pattern id="grid" width="72" height="36" patternUnits="userSpaceOnUse"><path d="M0 18L36 0 72 18 36 36Z" fill="none" stroke="#d2ffb8" opacity=".12"/></pattern>
+<g id="soldier"><ellipse cy="9" rx="12" ry="6" fill="#072f26" opacity=".56"/><path d="M-9 -7L0 -12 9 -7 9 6 0 11 -9 6Z" fill="currentColor"/><path d="M0 -2L9 -7V6L0 11" fill="#00244a" opacity=".38"/><path d="M-9 -7L0 -12 9 -7 0 -2Z" fill="white" opacity=".54"/><path d="M-8 -3L-1 1V5L-8 1Z" fill="#113344"/><path d="M-10 2L-3 6V11L-10 7Z" fill="#f9eccb"/></g>
+<g id="soul"><path d="M0 -7L5 0 0 7 -5 0Z" fill="#70ffe0" stroke="#caffef"/><path d="M0 -6L4 0 0 6Z" fill="#00bda0"/></g>
+</defs>
+<path fill="url(#grid)" d="M0 0H400V208H0Z"/>
+<ellipse cx="201" cy="106" rx="135" ry="85" fill="#baffb2" fill-opacity=".05" stroke="#95d8a6" stroke-dasharray="4 6"/>
+<g id="army"></g></svg>
+<div class="stage" aria-live="polite"></div>
+</div></div></div></header>
+<nav><div><a href="#now">现状</a><a href="#games">六款对比</a><a href="#plan">改动理由</a><a href="#test">先做什么</a></div></nav>
+<main>
+<section id="now"><div class="tag">01 / 当前版本</div><h2>现在，灵魂只在缺人时有用</h2>
+<div class="live"><button onclick="zoom(this)"><img src="live.png" alt="Legion 现版 · 三方交战，灵魂 +1"></button>
+<div><h3>看这场三方混战</h3>蓝军还剩 12 / 28 人，手上有 4 魂。脱战后移动中也能补 4 人。可一旦满员，下一颗灵魂只能存着。
+<div class="compare"><div><b>现版 · 跟着全场进度升级</b>30 支军团剩 22、12 支时，选扩编或加攻击。躲着不打也能升级。</div><div><b>提案 · 跟着自己的战果升级</b>每颗灵魂都推进经验条。花掉灵魂，经验仍然保留。全场存活数只管战局变化。</div></div>
+</div></div>
+<h3>让三种成长同时发生</h3>
+<div class="loop"><div><span>1–10 秒</span><b>补兵</b>捡魂 → 复活<br>队伍变大</div><div><span>30–90 秒</span><b>选方向</b>升级 → 进化<br>打法变化</div><div><span>5–15 分钟</span><b>留成果</b>结算 → 传承<br>下局更强</div></div>
+<div class="small">上图可点开查看现版截图。页首插图与时间为设计构想，尚未上线。</div></section>
+<section id="games"><div class="tag">02 / 对照研究</div><h2>选两款游戏，看看各自怎么做</h2>
+<p>点游戏名自由切换，点截图放大。也可以直接选一个比较主题。</p>
+<div class="links"><button onclick="preset(0,1)">单位与操作</button><button onclick="preset(2,3)">升级与重开</button><button onclick="preset(4,5)">投资与离线</button></div>
+<div class="pair"><article></article><article></article></div>
+<div id="take" class="note"></div>
+<p class="small">截图与英文评价来自各游戏 Steam 商店页，点击下方对应来源可查看原页。数据为调研时快照，好评率取整，评价数不代表销量。玩法取舍是对 Legion 的设计判断。</p>
+<div id="sources" class="links small"></div>
+</section>
+<section id="plan"><div class="tag">03 / 改动清单</div><h2>九项取舍，点开看理由</h2>
+<div id="changes"></div>
+</section>
+<section id="test"><div class="tag">04 / 原型验证</div><h2>先把前五分钟做出差别</h2>
+<div class="cols"><div class="card"><h3>第一版 · 先试四件事</h3><p>累计灵魂升级、脱战自动补员、满员投资、老兵外观进化。保留手动走位、冲刺和技能。</p></div><div class="card"><h3>下一步 · 看试玩结果</h3><p>如果玩家能看懂一次投资如何改变下一场战斗，再做永久科技、据点争夺和种族分工。离线营地与自动远征最后做。</p></div></div>
+<h3>同一场战斗，做两次选择</h3>
+<p>用相同初始阵容和敌军路线，满员后一次存魂，一次投资。比较五分钟内的净增兵力、每分钟吸魂数和战损。若投资总是稳赚，就提高成本或缩短生效时间。</p>
+<h3>手机性能也要一起测</h3>
+<p class="small">现版基线 · 桌面 Chrome 模拟手机视口，CPU 降速 4 倍。条形以 60 帧/秒为满格，显示平均帧率。</p>
+<div class="card" style="margin-top:14px">
+<div class="row">日常跑图 · 35 秒<b>59.7</b></div><div class="bar"><i style="width:99.5%"></i></div>
+<div class="row">混战 · 峰值 188 人<b>55.6</b></div><div class="bar"><i style="width:92.7%"></i></div>
+<div class="row">极限 · 峰值 631 人<b>42.6</b></div><div class="bar"><i style="width:71%;background:#dd7039"></i></div>
+<p>极端拥挤时已有卡顿。先让现有士兵升阶，限制新增模型和灵魂粒子。远处继续低频模拟，近处保留流体碰撞。</p></div>
+<p class="small">两组混战各约 3.4 秒。以上为现版模拟测试，不能代表手机实测或提案性能。新版应复跑同样场景，并在真机检查超过 25 毫秒的慢帧和持续发热。</p>
+</section></main>
+<footer><div class="wrap foot"><a href="#top">↑ 回到顶部</a><a href="../play/?v=12">试玩 Legion 现版 ↗</a></div></footer>
+<dialog><div class="row"><b></b><button onclick="this.closest('dialog').close()">关闭</button></div><img alt=""></dialog>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)]
+const stages=[
+['开局 · 16 名士兵','拖动英雄，前排护卫、后排支援。先找弱敌拿到第一批灵魂。'],
+['满员 · 28 名士兵','下一颗灵魂怎么花？可以留作战损储备，也可以投资更远的拾取范围。'],
+['进化 · 28 名士兵，8 名精锐','金色前排就地升阶，青色灵魂从远处飞来。军团人数不变，战力和收集效率都能提升。']]
+function stage(n){
+ let out=''
+ for(let j=0;j<7;j++)for(let i=0;i<4;i++){
+ if(!n&&(j===0||j===6||((j===1||j===5)&&(i===0||i===3))))continue
+ let x=106+j*31+(i%2)*6,y=57+i*32+Math.abs(j-3)*2,elite=n===2&&i<2&&j>=1&&j<=4
+ out+='<use href="#soldier" transform="translate('+x+' '+y+') scale('+(elite?1.35:1)+')" color="'+(elite?'#ffb333':i>1?'#5ae3bd':'#62bafa')+'"/>'
+ }
+ out+='<g transform="translate(201 105)"><use href="#soldier" color="#ed7952" transform="scale(1.72)"/><path d="M-15 -29L-6 -22 0 -34 6 -22 15 -29 12 -14H-12Z" fill="#ffe373" stroke="#604514" stroke-width="1.5"/></g>'
+ for(let i=0;i<(n===2?10:3);i++){let x=i%2?365-i*4:26+i*6,y=35+i*16
+ out+='<g transform="translate('+x+' '+y+')"><path d="M0 0l'+(i%2?24:-24)+' 8" stroke="#71eeda" stroke-width="2" opacity=".55"/><use href="#soul"/></g>'}
+ $('#army').innerHTML=out
+ $('.stage').innerHTML='<b>成长示意 · '+stages[n][0]+'</b>'+stages[n][1]
+ all('.switch button').forEach((b,i)=>b.setAttribute('aria-pressed',n===i))
+}
+all('.switch button').forEach((b,i)=>b.onclick=()=>stage(i));stage(2)
+function zoom(btn){let img=btn.querySelector('img'),d=$('dialog');d.querySelector('img').src=img.src;d.querySelector('img').alt=d.querySelector('b').textContent=img.alt;d.showModal()}
+const games=[
+[1473350,'Gnorp Apologue','7,478',95,'小人分工敲石头、运碎片。产量再高，也要有人把碎片运回来。','让灵魂使者收集远处掉落，骑兵追残敌。看队形就能读懂分工。','过多搬运会让玩家等，保留近距离自动吸魂。','让成长看得见'],
+[3769130,'Keep on Mining!','3,152',91,'移动指针就能采矿。用材料改良工具，选天赋，后续解锁自动矿场。','保留单指拖动。先扩大吸魂半径，再解锁行军中脱战自动补员。','先自动处理重复动作，给玩家保留走位与撤退。','让操作更省力'],
+[3107330,'Nodebuster','10,778',97,'击碎节点，用资源点亮技能树。能力越强，同样时间能清掉的节点越多。','一次短局就能买到看得见的变化，例如下局第一场战斗就能吸到更远的魂。','永久强化要能在下局立刻看出来，避免连续几局只攒钱。','缩短升级等待'],
+[363970,'Clicker Heroes','28,713',88,'打怪赚金币，雇佣英雄自动输出。升天重置进度，英雄之魂留下永久力量。','保留固定强度的帝国卫队。让玩家回来再打一次，看到曾经的强敌被迅速击败。','只在征服后开放主动转生，提前列明损失与继承。','让老对手衡量成长'],
+[1454400,'Cookie Clicker','55,701',96,'花饼干买农场和工厂，提高每秒产量，再买更强的生产设施。','满员时花魂升级收集范围。拿未来收益，代价是下场战斗少一笔补兵储备。','敌人有限，收集收益要设上限，避免领先者一路滚大。','让资源能再投资'],
+[1891700,'Tap Ninja','2,912',79,'主动把握时机斩杀敌人，建设村庄持续赚取金币，离线也有收益。','营地离线训练预备兵，回来后玩家亲自决定何时投入战场。','预备兵有容量上限，离线期间不替玩家征服大陆。','让离线也有收获']]
+let pick=[0,1]
+function preset(a,b){pick=[a,b];render()}
+function render(){
+ all('article').forEach((el,j)=>{
+ let [id,name,count,pct,loop,use,risk]=games[pick[j]]
+ el.innerHTML='<select aria-label="选择'+(j?'右':'左')+'侧游戏">'+games.map((g,i)=>'<option value="'+i+'" '+(i===pick[j]?'selected':'')+'>'+g[1]+'</option>').join('')+'</select><button class="shot" onclick="zoom(this)"><img src="'+id+'.jpg" alt="'+name+' · Steam 截图"></button><div class="stat"><b>'+pct+'% 好评</b> '+count+' 条英文评价</div><dl>'+['它怎么玩','军团怎么借鉴','需要注意'].map((t,k)=>'<dt>'+t+'</dt><dd>'+[loop,use,risk][k]+'</dd>').join('')+'</dl>'
+ el.querySelector('select').onchange=e=>{let v=+e.target.value;if(v===pick[1-j])pick[1-j]=pick[j];pick[j]=v;render()}
+ })
+ let rows=all('article dd');rows.forEach(r=>r.style.minHeight='');for(let i=0;i<3;i++){let h=Math.max(rows[i].offsetHeight,rows[i+3].offsetHeight)+'px';rows[i].style.minHeight=rows[i+3].style.minHeight=h}
+ $('#take').innerHTML='<b>两款放在一起看</b><br>'+pick.map(i=>games[i][1]+' 侧重'+games[i][7]).join('，')+'。'
+ $('#sources').innerHTML=pick.map(i=>'<a href="https://store.steampowered.com/app/'+games[i][0]+'/" target="_blank" rel="noopener">'+games[i][1]+' ↗</a>').join('')
+}
+render();let lastWidth=innerWidth;window.addEventListener('resize',()=>{if(lastWidth!==innerWidth){lastWidth=innerWidth;render()}})
+const changes=[
+['把成长分成三个时间尺度','即时补兵、局内选天赋、局外留军功。结算时展示下一局会发生什么变化。','只等全场淘汰会让人无事可做。补兵给即时反馈，天赋决定下一战，军功让战败也有收获。','Clicker Heroes · Keep on Mining!'],
+['灵魂可以存，也可以投资','同样 30 魂，可以留作战损储备，或花 20 魂扩大拾取范围，只剩 10 魂救急。经验独立累计。','满员之后每一场仗仍有价值。敌军逼近时，存魂也可能是最好的决定。','Cookie Clicker'],
+['用自己吸到的魂升级','试验门槛为 5、15、30、50、80、120、180、260 魂。前四次依次开放强化、自动复活、高级兵和进化。','按个人战果奖励主动出击。先测首战能拿多少魂，再定门槛，避免弱势队伍无法追赶。','Nodebuster · Keep on Mining!'],
+['三选一，改变下一场的打法','首选可试灵魂虹吸、连续击杀加速、阵亡概率免费复活。分别适合绕场收魂、追击、持久战。','现版只选扩编或加攻。把收益条件做出区别，同一个英雄也值得用不同方式再玩一局。','Keep on Mining! · Gnorp'],
+['老兵原地进化，保住人海','普通剑士 → 老兵 → 精锐 → 皇家禁卫。逐级换护甲、武器、护盾，精英流才可主动合成。','强制三合一会让 30 人骤减到 10 人。保留阵列更有规模感，也能少加模型。','Gnorp'],
+['用据点制造地图冲突','先放野怪营地和灵魂祭坛。前者给弱队发育，后者持续产魂，AI 也会抢。再考虑兵营、铁匠铺、墓地、龙巢和城堡。','让大地图出现值得绕路和争夺的位置。玩家可以趁两军混战抢祭坛，也可以留守防偷袭。','Tap Ninja · Legion 多方战场'],
+['三个种族，三种变强方式','人族占据点自动训练，亡灵把阵亡敌人转成军队，精灵靠保护老兵进化。','不同经济鼓励不同走位。人族守地、亡灵贴近混战、精灵见势不妙就撤。先用相同地图验证三条路线。','Gnorp'],
+['先自动补兵，再考虑远征','脱战自动复活 → 按阵型补兵 → 自动训练 → 可选自动施法 → 远征。自动补兵可关闭并设保留魂数。','减少手机反复点按，又不让自动消费打乱攒魂计划。主动走位和技能时机仍然重要。','Keep on Mining! · Tap Ninja'],
+['战败给军功，征服再转生','普通战败按贡献给军功，购买初始兵力等永久科技。征服大陆后可主动重置大陆进度，用英灵解锁第二英雄或跨族招募。','现版最多积累 10 名额外老兵。让短局有确定回报，大重置有新玩法，确认前预览保留与清除项。','Clicker Heroes · Nodebuster']]
+$('#changes').innerHTML=changes.map(([title,how,why,ref],i)=>'<details '+(i===1?'open':'')+'><summary><span>0'+(i+1)+'</span>'+title+'</summary><div class="inside"><p><b>怎么改　</b>'+how+'</p><p><b>为什么　</b>'+why+'</p><div class="small">参考 / '+ref+'</div></div></details>').join('')
+function highlight(){let i=all('section').filter(s=>s.getBoundingClientRect().top<100).length-1;all('nav a').forEach((a,j)=>a.classList.toggle('on',j===i))}
+addEventListener('scroll',highlight,{passive:true});highlight()
+</script></html>
