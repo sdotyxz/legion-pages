@@ -66,8 +66,14 @@ function batch(g,mat,capacity){
  };add.mesh=mesh;return add
 }
 const terrain=batch(tile,lit,9000),pines=batch(cone,lit,1000),stones=batch(rock,lit,720),shadows=batch(disc,shadow,720),woods=batch(box,lit,390)
-const blocks=batch(tile,lit,4800),helmets=batch(box,lit,240),dots=batch(disc,shadow,480),rings=batch(ring,flat,520),chips=batch(tile,flat,1200)
+const blocks=batch(tile,lit,4800),helmets=batch(box,lit,430),dots=batch(disc,shadow,480),rings=batch(ring,flat,520),chips=batch(tile,flat,1200)
 const dynamic=[blocks,helmets,dots,rings,chips]
+// Local coordinates: +Z faces forward, +Y points up. The same meshes are
+// used for the selection portraits and the moving commander.
+const spikes=batch(cone,lit,220),jewels=batch(new T.OctahedronGeometry(.5),flat,160)
+const brims=batch(new T.CylinderGeometry(.5,.5,1,12),lit,100)
+dynamic.push(spikes,jewels,brims)
+let castTime=-10
 const R=58
 let seed=142;function rng(){seed=seed*16807%2147483647;return seed/2147483647}
 function world(){
@@ -174,7 +180,7 @@ function selectHero(fromPause=false){
   for(const i of [race*2,race*2+1]){
    const [name,title,desc,cd,color]=leaders[i],b=document.createElement('button')
    b.style.setProperty('--tone',color)
-   b.innerHTML='<strong>'+name+'</strong><em>'+title+' · '+cd+' 秒</em><small>'+desc+'</small>'
+   b.innerHTML='<img src="heroes/'+i+'.png" alt=""><strong>'+name+'</strong><em>'+title+' · '+cd+' 秒</em><small>'+desc+'</small>'
    b.setAttribute('aria-pressed',pick===i)
    b.onclick=()=>{pick=i;render()}
    card.querySelector('.champions').appendChild(b)
@@ -291,9 +297,12 @@ function drawSouls(){
  ctx.restore()
 }
 function reset(){
- aim=null;detonations=[];fields=[];echoes=[];pets=[];nextCaption=0;spellReady=0
+ castTime=-10;spellArt=null;signals.length=0;aim=null;detonations=[];fields=[];echoes=[];pets=[];nextCaption=0;spellReady=0
  castButton.style.setProperty('--spell',leaders[chosen][4])
  castButton.querySelector('b').textContent=leaders[chosen][1]
+ const icon=castButton.querySelector('path')
+ icon.setAttribute('d',spellIcons[chosen])
+ icon.setAttribute('style','fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9')
  frameIndex=frameSamples=frameSum=0;wasPlaying=false
  startTime=0;feed=[];nearby=0
  wisps=[];chainGain=0;lastGain=lastArrival=-10
@@ -577,13 +586,13 @@ function trigger(a,b,d){
   case '泰坦之子':line(v=>{hit(a,v,9);status(v,'stun',.68)});break
   case '喷射菇':splash(2,v=>{hit(a,v,4);status(v,'slow',2)});break
   case '符文熊':splash(3,v=>status(v,'fear',2.3));break
-  case '德鲁伊':splash(1.6,v=>{hit(a,v,5);status(v,'stun',.45)});break
+  case '德鲁伊':signal(a,b,'bolt','#8060ff');splash(1.6,v=>{hit(a,v,5);status(v,'stun',.45)});break
   case '战争古树':allies(v=>v.hp=min(v.maxhp,v.hp+6));splash(3,v=>status(v,'slow',2));break
   case '秘法龙':status(b,'stun',1.3);poison(a,b);break
   case '骷髅矛手':splash(1.65,v=>{hit(a,v,4);status(v,'silence',1.25)});break
   case '食尸鬼':status(a,'frenzy',2.8);break
   case '憎恶':splash(2.6,v=>poison(a,v));break
-  case '链魔':b.vx+=(a.x-b.x)*5;b.vz+=(a.z-b.z)*5;status(b,'slow',1.7);break
+  case '链魔':signal(a,b,'line','#9d3714');b.vx+=(a.x-b.x)*5;b.vz+=(a.z-b.z)*5;status(b,'slow',1.7);break
   case '死亡骑士':line(v=>{hit(a,v,6);status(v,'weak',2.4)});break
   case '死神之影':line(v=>hit(a,v,!v.hero&&v.hp<v.maxhp*.25?100:9));break
   case '火蜘蛛':status(b,'root',1.3);break
@@ -620,8 +629,9 @@ function cast(){
  if(stop||time<spellReady)return
  if(first)return hint('先拖动军团进入战场')
  const h=player.h,p=targetPoint(),[name,skill,desc,cd,color]=leaders[chosen]
- spellReady=time+cd
+ castTime=time;spellReady=time+cd
  const angle=dist(p,h)>.1?atan2(p.z-h.z,p.x-h.x):player.heading-pi/2
+ startArt(chosen,h,p,angle)
  if(chosen===1){
   const x=p.x-h.x,z=p.z-h.z
   for(const a of player.members){
@@ -634,11 +644,12 @@ function cast(){
   player.sanctuary=time+3
   for(const a of player.members)a.stun=a.root=a.slow=a.silence=0
  }else if(chosen===5){
-  nearbyEnemies(h,p,4,v=>{poison(h,v,true);hit(h,v,6)})
+  nearbyEnemies(h,p,4,v=>{spellArt.targets.push(v);poison(h,v,true);hit(h,v,6)})
   echo(p.x,p.z,4,color)
  }else{
   if(chosen===4){p.x=h.x;p.z=h.z}
-  fields.push({...p,angle,id:chosen,color,start:time,next:time,count:0,seen:new Set()})
+  const field={...p,angle,id:chosen,color,start:time,next:time,count:0,seen:new Set()}
+  fields.push(field);spellArt.point=field
  }
  burst(h,parseInt(color.slice(1),16),12);hint(name+' · '+skill,1.35)
 }
@@ -674,7 +685,9 @@ function spellStep(dt){
    echo(f.x,f.z,3,f.color)
   }else if(f.id===2){
    f.next=time+.27
-   const m={x:f.x+rand(-2,2),z:f.z+rand(-2,2)}
+   const m=f.meteor||{x:f.x+rand(-2,2),z:f.z+rand(-2,2)}
+   spellArt.bursts.push({...m,when:time})
+   if(f.count<8)f.meteor={x:f.x+rand(-2,2),z:f.z+rand(-2,2)}
    nearbyEnemies(h,m,2.45,v=>hit(h,v,9,1.4))
    burst(m,0xceacff,10);echo(m.x,m.z,2.45,f.color)
   }else{
@@ -718,21 +731,17 @@ function drawSpells(change){
   ctx.beginPath();ctx.ellipse(x,y,r*pixel,r*pixel*tilt,0,0,tau);ctx.stroke()
   ctx.globalAlpha=opacity*.14;ctx.fill()
  }
- for(const f of fields){
-  circle(f,f.id===4?2.1:3,f.color)
-  if(f.id!==4){
-   const [x,y]=project(f.x,f.z)
-   ctx.globalAlpha=.42;ctx.lineWidth=6;ctx.beginPath()
-   const shift=f.id===0?0:pixel*2*sin(time*18)
-   ctx.moveTo(x+shift+pixel*(f.id===2?3:0),y-5*pixel)
-   ctx.lineTo(x+shift,y);ctx.stroke()
-  }
- }
- for(const e of echoes){const k=(time-e.start)/.46;circle(e,e.r*(.45+.55*k),e.color,1-k)}
- if(player.sanctuary>time)circle(player.h,4.5+.24*sin(time*6),color)
+ for(const e of echoes){const k=(time-e.start)/.46;circle(e,e.r*(.45+.55*k),e.color,.6*(1-k))}
+ drawSignals();drawArt()
  if(aim){
   const p=targetPoint(),[x,y]=project(p.x,p.z),[u,v]=project(player.h.x,player.h.z)
-  circle(p,[3,4,4,4.5,2.1,4][chosen],color)
+  if(chosen===4){
+   const theta=atan2(p.z-player.h.z,p.x-player.h.x)
+   ctx.save();ctx.translate(u,v);ctx.scale(pixel,tilt*pixel);ctx.rotate(theta)
+   ctx.fillStyle='#ff763c44';ctx.fillRect(0,-2.1,12.75,4.2)
+   ctx.strokeStyle=color;ctx.lineWidth=.08;ctx.strokeRect(0,-2.1,12.75,4.2);ctx.restore()
+  }else circle(p,[3,4,3.8,4.5,2.1,4][chosen],color)
+  ctx.strokeStyle=color;ctx.lineWidth=2
   ctx.globalAlpha=.95;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo(x,y);ctx.stroke()
  }
  ctx.restore()
@@ -767,10 +776,13 @@ function shoot(a,b,heal=false,heavy=false){
 function impact({a,b,heal,heavy}){
  if(heal){
   if(b.hp<=0)return
+  signal(a,b,'heal','#00b976')
   b.shield=max(b.shield,4);b.hp=min(b.maxhp,b.hp+(a.g.id?6:10));burst(b,0x53ffad,6)
- }else if(heavy)hit(a,b,a.g.id?11:17,3)
+ }else if(heavy){
+  signal(a,b,'line','#ff9514');hit(a,b,a.g.id?11:17,3)
+ }
  else if(a.role.name==='法师'){
-  burst(b,0xff8025,12)
+  signal(a,b,'burst','#ff650e');burst(b,0xff8025,12)
   for(const g of groups)if(g!==a.g&&dist(g.h,b)<12)for(const v of g.members)if(dist(v,b)<1.65)hit(a,v,a.g.id?5:8,1)
  }else hit(a,b,a.kind===1?(a.g.id?7:11):(a.g.id?4.5:7),.5)
 }
@@ -791,6 +803,7 @@ function fight(a,b,d){
    const x=v.x-a.x,z=v.z-a.z,along=x*dx+z*dz
    if(charge?dist(b,v)<1.8:along>0&&along<3.25&&abs(x*dz-z*dx)<.64)hit(a,v,ours?6:4,charge?6:1)
   }
+  if(charge)signal(a,b,'burst','#ff9514')
   burst(b,charge?0xff8833:0xc1efff,7)
  }
  a.charge=0
@@ -1128,7 +1141,12 @@ function drawUnit(a,compact){
   for(const j of [-1,1])part(0x554454,j*.22,.13,0,.15,.25,.38)
   return
  }
- if(compact&&!hero){
+ if(hero){
+  const id=ours?chosen:((a.g.id-1)%3)*2+(a.g.id>3?1:0)
+  commander(a,id,s,h,atk,speed)
+  return
+ }
+ if(compact){
   const accent=a.role.color
   part(dark,0,.17,0,.47,.31,.41)
   part(color,0,.61,0,.65,.76,.58)
@@ -1146,21 +1164,6 @@ function drawUnit(a,compact){
  part(color,0,.745,0,.64,.398,.583)
  part(0x132435,0,.723,.281,.51,.158,.053)
  for(let j of [-1,1])part(0xfff0cd,j*.124,.736,.313,.071,.074,.025)
- if(hero){
- part(gold,0,.958,0,.688,.15,.628)
- for(let b of [-1,1])for(let k of [-1,1])part(gold,b*.265,1.097,k*.231,.148,.21,.148)
- const crest=ours?parseInt(leaders[chosen][4].slice(1),16):0xfff4b2
- part(crest,0,1.1,0,.28,.28,.28)
- if(ours){
-  if(chosen>=2)for(const j of [-1,1]){
-   part(crest,j*.405,1.13,-.1,.135,.52,.15,j*(chosen>=4?-.42:-.95))
-  }
-  if(chosen%2){
-   part(0x624325,.44,.72,.28,.092,1.33,.092)
-   part(crest,.44,1.39,.28,.235,.235,.235)
-  }
- }
- }else{
  const capColor=a.role.color
  part(color,0,.94,-.035,.67,.15,.61)
  part(capColor,0,1.018,-.035,.43,.07,.41)
@@ -1189,7 +1192,6 @@ function drawUnit(a,compact){
   return
  }
  if(a.pulse>.1)chips(0xc1faff,x+f*1.6,.44,z+c*1.6,.24,.09,2.9,y)
- }
  part(0xf5f5ea,-.3,.366,.18,.134,.413,.396)
  part(dark,-.369,.366,.18,.065,.31,.29)
  part(0x60463d,.303,.4,.206,.124,.16,.163)
@@ -1231,6 +1233,8 @@ function drawRadar(){
 function overlay(){
  drawRadar()
  ctx.clearRect(0,0,W,H)
+ const change=(o,s)=>{if(o.textContent!==s)o.textContent=s}
+ drawSpells(change)
  if(marching&&!stop){
  let v=atan2(player.h.vx,-player.h.vz),[x,y]=project(player.h.x,player.h.z)
  ctx.save();ctx.translate(x,y);ctx.rotate(v)
@@ -1243,7 +1247,7 @@ function overlay(){
  for(const a of visibleUnits){
  if(!a.hero&&crowded&&(a.g.id||a.hp>a.maxhp*.4))continue
  if(!a.hero&&(a.hp===a.maxhp||a.blink<=0&&a.cd<=0))continue
- let [x,y]=project(a.x,a.z,a.hero?2.18:1.22)
+ let [x,y]=project(a.x,a.z,a.hero?3.25:1.22)
  if(x<-1||x>W+1||y<0||y>H)continue
  let w=a.hero?55:max(12,pixel*.54)
  ctx.fillStyle='#182935';ctx.fillRect(x-w/2-1,y-1,w+2,a.hero?7:5)
@@ -1269,7 +1273,6 @@ function overlay(){
  used.push([x,y]);ctx.save();ctx.translate(x,y);ctx.rotate(atan2(dy,dx));ctx.beginPath();ctx.moveTo(24,0);ctx.lineTo(13,-7);ctx.lineTo(13,7);ctx.fillStyle=g.bg;ctx.fill();ctx.restore();badge(x,y,String(g.members.length-1),g.bg)
  }
  for(let p of labels){let [x,y]=project(p.x,p.z,2.8+p.t);badge(x,y,p.text,'#142d3b',p.color,15)}
- const change=(o,s)=>{if(o.textContent!==s)o.textContent=s}
  change($('count'),(player.members.length-1)+' / '+cap);change($('score'),groups.length+' / '+teamCount)
  for(let i=0;i<feed.length;i++)if(feed[i].end>time){
   const msg=feed[i]
@@ -1286,7 +1289,7 @@ function overlay(){
  change($('soulCount'),String(souls))
  $('wallet').classList.toggle('gain',time-lastGain<.5)
  if(wisps.length||time-lastGain<1.3)drawSouls()
- updateRaise(change);drawSpells(change);showRevival()
+ updateRaise(change);showRevival()
  $('hint').style.opacity=tipTime>0?1:0
 }
 const visibleUnits=[]
@@ -1312,6 +1315,7 @@ function draw(dt){
  for(const s of pets){
   const r=s.spider?.42:.65
   blocks(s.spider?0xe27afb:0xcad7ee,s.x,.4,s.z,r,r,r,time*3)
+  if(s.spider)for(let j=0;j<3;j++)blocks(0x43134f,s.x,.32,s.z,.85,.1,.095,(j-1)*.65)
   rings(s.a.g.color,s.x,.08,s.z,r,1,r)
  }
  for(const {a,b,x,z,t,duration,heal} of shots){
