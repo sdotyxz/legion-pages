@@ -147,19 +147,55 @@ function burst(a,color,n=6){
 }
 // Role order also drives the roster, the spawn mix and helmet colours.
 const milestones=[4,9]
-const roles=[
- {name:'枪兵',desc:'持盾冲锋，击退前排',color:0x75ccff,hp:1.24,weight:7},
- {name:'猎弩',desc:'保持距离，弩箭狙击',color:0xffb530,hp:.73,weight:4,range:6},
- {name:'牧师',desc:'优先治疗伤兵，空闲发射光球',color:0x37edaa,hp:.78,weight:2,range:5},
- {name:'十字军',desc:'剑气贯穿一列敌人',color:0xf2f6ff,hp:1.12,weight:2},
- {name:'法师',desc:'爆裂火球，轰击密集敌群',color:0xc281ff,hp:.66,weight:1,range:5.6},
- {name:'冠军骑士',desc:'重甲冲锋，震退周围敌人',color:0xff794f,hp:1.52,weight:3,unlock:milestones[0]},
- {name:'大天使',desc:'附近友军伤害提升 25%，不叠加',color:0xffed74,hp:1.12,weight:1,unlock:milestones[1],range:4.8}
-]
+let chosen=0
+try{chosen=clamp(parseInt(localStorage.getItem('legion-leader'))||0,0,5)}catch{}
+let roles=armies[chosen>>1]
+function selectHero(fromPause=false){
+ let pick=chosen
+ show('选择统帅','',[])
+ const card=document.querySelector('article')
+ const icons=[
+  '<path d="M9 12L32 4l23 8v19Q53 49 32 60 11 49 9 31Z"/><path d="M18 21l8 7 6-12 6 12 8-7-3 17H21Z"/>',
+  '<path d="M32 59C5 47 4 26 7 9q21 2 25 21Q36 11 57 9c3 17 2 38-25 50Z"/><path d="M32 59V29M17 24l15 20 15-20M32 4l4 7-4 6-4-6Z"/>',
+  '<path d="M14 25 4 7l20 8h16L60 7 50 25v16l-10 6v10H24V47l-10-6Z"/><path d="M20 28l8 4-7 4Zm24 0-8 4 7 4ZM29 49v8m6-8v8"/>'
+ ]
+ function render(){
+  const race=pick>>1
+  card.innerHTML='<small>LEGION　/　15 军团混战</small><h2>选择统帅</h2><div class="tribes"></div><div class="champions"></div><div class="lineup"></div><button class="start">出征　·　'+leaders[pick][0]+'</button>'
+  const iconsBox=card.querySelector('.tribes')
+  tribes.forEach((name,i)=>{
+   const b=document.createElement('button')
+   b.style.setProperty('--tone',['#ffcf58','#69edbd','#d6a2ff'][i])
+   b.innerHTML='<svg viewBox="0 0 64 64">'+icons[i]+'</svg>'+name
+   b.setAttribute('aria-pressed',race===i)
+   b.onclick=()=>{if(i!==race){pick=i*2;render()}}
+   iconsBox.appendChild(b)
+  })
+  for(const i of [race*2,race*2+1]){
+   const [name,title,desc,cd,color]=leaders[i],b=document.createElement('button')
+   b.style.setProperty('--tone',color)
+   b.innerHTML='<strong>'+name+'</strong><em>'+title+' · '+cd+' 秒</em><small>'+desc+'</small>'
+   b.setAttribute('aria-pressed',pick===i)
+   b.onclick=()=>{pick=i;render()}
+   card.querySelector('.champions').appendChild(b)
+  }
+  card.querySelector('.lineup').innerHTML='<b>兵种技能自动释放</b><div>'+armies[race].map(r=>'<span>'+r.name+'</span>').join('')+'</div>点按英雄技能自动瞄准，拖动可指定目标。'
+  card.querySelector('.start').onclick=()=>{
+   chosen=pick;roles=armies[chosen>>1]
+   try{localStorage.setItem('legion-leader',chosen)}catch{}
+   reset()
+  }
+  if(fromPause){
+   const cancel=document.createElement('button');cancel.textContent='返回当前对局';cancel.onclick=()=>{stop=false;$('modal').hidden=true}
+   card.querySelector('.start').textContent='重新开局 · '+leaders[pick][0];card.appendChild(cancel)
+  }
+ }
+ render()
+}
 let focus=-1,shots=[]
 const unlocked=(r,wins)=>wins>=(r.unlock||0)
 function counts(g){
- const result=roles.map(()=>0)
+ const result=g.pool.map(()=>0)
  for(const a of g.members)if(!a.hero)result[a.kind]++
  return result
 }
@@ -167,16 +203,16 @@ function recruit(g){
  if(!g.id&&focus>=0)return focus
  const wins=g.id?(g.tier>=5?milestones[1]:g.tier>=3?milestones[0]:0):defeated,nums=counts(g)
  let best=-1,index=0
- roles.forEach((r,i)=>{
+ g.pool.forEach((r,i)=>{
   const score=r.weight/(nums[i]+.5)
-  if(unlocked(r,wins)&&score>best){best=score;index=i}
+  if(r.weight&&unlocked(r,wins)&&score>best){best=score;index=i}
  })
  return index
 }
 function roster(){
  if(stop)return
  const nums=counts(player)
- show('军团编队','厚甲在前，将军居中，远程与治疗在后。选择复活时补充的兵种。1 魂补 1 人。',[])
+ show(tribes[chosen>>1]+' · 军团编队','厚甲在前，将军居中，远程与治疗在后。选择复活时补充的兵种。1 魂补 1 人。',[])
  const card=document.querySelector('article')
  function row(i,title,desc,color,locked=false){
   const b=document.createElement('button')
@@ -196,14 +232,14 @@ $('roster').onclick=roster
 
 function make(g,x,z,hero=false){
  let maxhp=hero?(g.id===0?220:131+g.tier*6):(g.id?31+g.tier:41)
- const kind=hero?-1:recruit(g),role=roles[kind]
+ const kind=hero?-1:recruit(g),role=g.pool[kind]
  if(role)maxhp=round(maxhp*role.hp)
- let a={g,x,z,kind,range:role?.range||0,charge:0,rushCD:0,id:serial++,hero,hp:maxhp,maxhp,r:hero?.79:.433,vx:0,vz:0,yaw:g.id?pi:0,cd:rand(.05,.45),pulse:0,blink:0,phase:rand(0,tau),target:null,lock:0,trail:rand(.25,1),stride:0,spawn:0,blessed:false,killer:null,guard:false,screen:false,lane:0,depth:0,rushUntil:0,delay:0}
+ let a={g,x,z,kind,role,special:role?.timed?time+rand(.4,2.4):Infinity,shield:0,sheep:0,armor:0,slow:0,stun:0,root:0,weak:0,fear:0,frenzy:0,silence:0,drain:0,poison:null,poisonEnd:0,poisonTick:0,hatchUntil:0,egg:null,range:role?.range||0,charge:0,rushCD:0,id:serial++,hero,hp:maxhp,maxhp,r:hero?.79:.433,vx:0,vz:0,yaw:g.id?pi:0,cd:rand(.05,.45),pulse:0,blink:0,phase:rand(0,tau),target:null,lock:0,trail:rand(.25,1),stride:0,spawn:0,blessed:false,killer:null,guard:false,screen:false,lane:0,depth:0,rushUntil:0,delay:0}
  units.push(a);g.members.push(a);return a
 }
 function army(id,x,z,n){
  const [name,color,bg]=banners[id]
- const g={id,tier:id?(id-1)%6+1:0,name,color,bg,dark:parseInt(bg.slice(1),16),members:[],history:Array.from({length:32},()=>[x,z]),head:0,angels:[],foes:[],side:Math.random()<.5?-1:1,
+ const g={id,pool:id?armies[(id-1)%3]:roles,sanctuary:0,tier:id?(id-1)%6+1:0,name,color,bg,dark:parseInt(bg.slice(1),16),members:[],history:Array.from({length:32},()=>[x,z]),head:0,angels:[],foes:[],side:Math.random()<.5?-1:1,
   escape:0,regroup:0,nextEscape:0,reserve:0,refill:0,tagged:-10,lastFight:-10,kills:0,assists:0}
  g.h=make(g,x,z,true);groups.push(g)
  for(let i=0;i<n;i++){let q=i*2.4,r=1.25+.23*sqrt(i)+.043*i;make(g,x+r*cos(q),z+r*sin(q))}
@@ -255,6 +291,9 @@ function drawSouls(){
  ctx.restore()
 }
 function reset(){
+ aim=null;detonations=[];fields=[];echoes=[];pets=[];nextCaption=0;spellReady=0
+ castButton.style.setProperty('--spell',leaders[chosen][4])
+ castButton.querySelector('b').textContent=leaders[chosen][1]
  frameIndex=frameSamples=frameSum=0;wasPlaying=false
  startTime=0;feed=[];nearby=0
  wisps=[];chainGain=0;lastGain=lastArrival=-10
@@ -267,6 +306,7 @@ function reset(){
  $('modal').hidden=true;hint('前排开路 · 将军居中 · 远程殿后',7)
 }
 function release(){
+ aim=null
  stick.id=dashId=null;stick.u=stick.v=0;keys.clear();$('stick').removeAttribute('style');$('knob').style.transform='';$('dash').className=''
 }
 function show(title,line,buttons){
@@ -284,15 +324,15 @@ function frameReport(){
 }
 function pause(){
  if(stop)return
- show('暂停','拖动军团行进，厚甲开路，将军居中，远程与牧师殿后。松手自动朝向附近敌人。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。14 支 AI 军团也会相互厮杀。地图上金边菱形是你，闪圈代表交战。击杀士兵得灵魂，助攻击破英雄得 1 魂。剩 11 队和 6 队时强化，存活到最后获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%'+frameReport(),[['继续战斗',()=>{}],['重新开局',reset]])
+ show('暂停',tribes[chosen>>1]+' · '+leaders[chosen][0]+' · '+leaders[chosen][1]+'<br>'+leaders[chosen][2]+'<br>拖动军团行进，厚甲开路，将军居中，远程与牧师殿后。松手自动朝向附近敌人。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。14 支 AI 军团也会相互厮杀。地图上金边菱形是你，闪圈代表交战。击杀士兵得灵魂，助攻击破英雄得 1 魂。剩 11 队和 6 队时强化，存活到最后获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活，Q 施法。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%'+frameReport(),[['继续战斗',()=>{}],['更换种族与英雄',()=>selectHero(true)],['重新开局',reset]])
 }
 function finish(win){
  mode='over';if(player.kills||player.assists||win){saved=min(5,saved+1);try{localStorage.setItem('legion-guards-1',saved)}catch{}}
- show(win?'全岛第一':'本局第 '+min(teamCount,groups.length+1)+' 名','击破 '+player.kills+' 队 · 助攻 '+player.assists+' 次 · 收集 '+earned+' 魂。<br>击破、助攻或获胜可留下 2 名老兵。下轮以 '+(16+saved*2)+' 名士兵开局。',[['再次出征',reset]])
+ show(win?'全岛第一':'本局第 '+min(teamCount,groups.length+1)+' 名','击破 '+player.kills+' 队 · 助攻 '+player.assists+' 次 · 收集 '+earned+' 魂。<br>击破、助攻或获胜可留下 2 名老兵。下轮以 '+(16+saved*2)+' 名士兵开局。',[['再次出征',reset],['更换种族与英雄',()=>selectHero()]])
 }
 function upgrade(){
  level++;let heal=()=>{for(let a of player.members)a.hp=min(a.maxhp,a.hp+a.maxhp*.24);hint('全军恢复 24% 生命',1.5)}
- show('还剩 '+groups.length+' 支军团','解锁'+(level===1?'冠军骑士':'大天使')+'，可在兵种中指定补充。<br>选一项本轮强化。全军同时恢复 24% 生命。<br>现有 '+souls+' 个灵魂，回到战场后点「复活」补兵。',[['扩编　人口上限 '+cap+' → '+(cap+12),()=>{cap+=12;heal()}],['磨砺　全军攻击 +30%',()=>{attack+=.3;heal()}]])
+ show('还剩 '+groups.length+' 支军团','解锁'+roles.filter(r=>r.unlock===milestones[level-1]).map(r=>r.name).join('、')+'，可在兵种中指定补充。<br>选一项本轮强化。全军同时恢复 24% 生命。<br>现有 '+souls+' 个灵魂，回到战场后点「复活」补兵。',[['扩编　人口上限 '+cap+' → '+(cap+12),()=>{cap+=12;heal()}],['磨砺　全军攻击 +30%',()=>{attack+=.3;heal()}]])
 }
 let revival=null,readyLast=false
 function available(){
@@ -309,7 +349,7 @@ function updateRaise(change){
  const main=ready?'复活 +'+n:full?'已满员':busy?'交战中':'复活'
  const sub=full?souls+' 魂待用':busy?souls+' 魂 · 待脱战':ready?(roles[focus]?.name||'均衡混编'):'缺少灵魂'
  change(el.querySelector('b'),main);change(el.querySelector('small'),sub)
- change(el.querySelector('em'),souls+' 魂 · 可复活 '+n+' 人')
+ change(el.querySelector('em'),'可复活 '+n+' 人')
  const tag=main+'，'+sub
  if(el.getAttribute('aria-label')!==tag){el.setAttribute('aria-label',tag);el.setAttribute('aria-disabled',String(!ready))}
  if(ready&&!readyLast&&!stop)hint('已脱战 · 点击右下角复活',2.4)
@@ -399,7 +439,7 @@ $('dash').onpointerdown=e=>{if(!stop){dashId=e.pointerId;e.currentTarget.setPoin
 $('raise').onpointerdown=e=>{if(e.button===0)revive()}
 $('raise').onclick=e=>{if(e.detail===0)revive()} // Keyboard and assistive activation
 $('pause').onclick=pause
-addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Escape'){if(!stop)pause();else if(document.querySelector('article h2')?.textContent==='暂停')document.querySelector('article button').click();return}if(stop)return;keys.add(e.code);if(e.code==='KeyR')revive();if(e.code==='Space')e.preventDefault()})
+addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Escape'){if(!stop)pause();else if(document.querySelector('article h2')?.textContent==='暂停')document.querySelector('article button').click();return}if(stop)return;keys.add(e.code);if(e.code==='KeyR')revive();if(e.code==='KeyQ')cast();if(e.code==='Space')e.preventDefault()})
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',()=>{release();if(!stop&&!first)pause()})
 addEventListener('contextmenu',e=>e.preventDefault())
@@ -484,6 +524,219 @@ function target(a,limit){
  }
  return best
 }
+let aim=null,spellReady=0,fields=[],echoes=[],pets=[],detonations=[]
+const castButton=$('cast')
+function echo(x,z,r,color){
+ if(echoes.length<36&&hypot(x-cx,z-cz)<22)echoes.push({x,z,r,color,start:time})
+}
+function nearbyEnemies(a,point,r,fn){
+ for(const g of groups)if(g!==a.g&&dist(g.h,point)<r+11){
+  for(const v of g.members)if(v.hp>0&&dist(v,point)<=r)fn(v)
+ }
+}
+function status(a,key,duration){
+ if(a.g.sanctuary>time&&['stun','slow','root','silence'].includes(key))return
+ a[key]=max(a[key],time+duration)
+}
+function summon(a,x,z,spider=false){
+ if(pets.length>=36||a.g.h.hp<=0)return
+ pets.push({a,x,z,spider,end:time+(spider?2.3:5),next:time,target:null})
+}
+function poison(a,v,egg=false){
+ if(!v.poison||v.poisonEnd<=time)v.poisonTick=time+.4
+ if(egg||!v.egg)v.poison=a
+ v.poisonEnd=max(v.poisonEnd,time+(egg?4:2.4))
+ if(egg){v.egg=a;v.hatchUntil=time+4}
+}
+function trigger(a,b,d){
+ const name=a.role.name
+ if(d>(name==='链魔'||name==='狂战士'?5.6:a.range||2.1))return
+ const color='#'+a.role.color.toString(16).padStart(6,'0')
+ const splash=(r,fn)=>{echo(b.x,b.z,r,color);nearbyEnemies(a,b,r,fn)}
+ const line=fn=>{
+  const dx=(b.x-a.x)/max(.01,d),dz=(b.z-a.z)/max(.01,d)
+  nearbyEnemies(a,a,6,v=>{
+   const x=v.x-a.x,z=v.z-a.z
+   if(x*dx+z*dz>0&&abs(x*dz-z*dx)<.91)fn(v)
+  })
+ }
+ const allies=fn=>{for(const v of a.g.members)if(v.hp>0&&dist(a,v)<4.6)fn(v)}
+ a.special=time+rand(4.5,6.5)
+ switch(name){
+  case '猎弩':case '狂战士':shoot(a,b,false,true);break
+  case '圣堂武士':allies(v=>v.shield=max(7,v.shield));echo(a.x,a.z,4,color);break
+  case '女巫':status(b,'stun',1.25);b.sheep=b.stun;burst(b,0xffffff);break
+  case '光精灵':splash(2.6,v=>hit(a,v,7));break
+  case '钢铁魔像':splash(2.3,v=>{hit(a,v,6,4);status(v,'stun',.6)});break
+  case '森林狼':status(b,'weak',2);status(b,'slow',1.4);break
+  case '鹰眼':splash(1.4,v=>status(v,'stun',.52));break
+  case '花灵':line(v=>hit(a,v,5,6));break
+  case '猎豹骑士':status(a,'armor',2);hit(a,b,4,5);break
+  case '森林之女':splash(1.9,v=>poison(a,v));break
+  case '战争之花':line(v=>status(v,'root',1.55));break
+  case '泰坦之子':line(v=>{hit(a,v,9);status(v,'stun',.68)});break
+  case '喷射菇':splash(2,v=>{hit(a,v,4);status(v,'slow',2)});break
+  case '符文熊':splash(3,v=>status(v,'fear',2.3));break
+  case '德鲁伊':splash(1.6,v=>{hit(a,v,5);status(v,'stun',.45)});break
+  case '战争古树':allies(v=>v.hp=min(v.maxhp,v.hp+6));splash(3,v=>status(v,'slow',2));break
+  case '秘法龙':status(b,'stun',1.3);poison(a,b);break
+  case '骷髅矛手':splash(1.65,v=>{hit(a,v,4);status(v,'silence',1.25)});break
+  case '食尸鬼':status(a,'frenzy',2.8);break
+  case '憎恶':splash(2.6,v=>poison(a,v));break
+  case '链魔':b.vx+=(a.x-b.x)*5;b.vz+=(a.z-b.z)*5;status(b,'slow',1.7);break
+  case '死亡骑士':line(v=>{hit(a,v,6);status(v,'weak',2.4)});break
+  case '死神之影':line(v=>hit(a,v,!v.hero&&v.hp<v.maxhp*.25?100:9));break
+  case '火蜘蛛':status(b,'root',1.3);break
+  case '吸血鬼':allies(v=>status(v,'drain',2.4));break
+  case '幽魂':{
+   const victim=b.g.members.find(v=>v!==b&&v.hp>0&&dist(v,b)<4)
+   if(victim)hit(a,victim,12)
+   status(b,'silence',1);break
+  }
+  case '巫妖':summon(a,a.x,a.z);break
+  case '幽灵龙':splash(2.3,v=>{poison(a,v);status(v,'weak',2.6)});break
+  default:return
+ }
+ if(!a.g.id&&time>nextCaption){nextCaption=time+1.5;pop(a,a.role.skill,color)}
+}
+let nextCaption=0
+function targetPoint(){
+ const h=player.h
+ if(chosen===3)return {x:h.x,z:h.z}
+ let dx=0,dz=0
+ if(aim?.drag){dx=aim.dx;dz=aim.dz}
+ else{
+  let best=11
+  for(const g of player.foes)for(const b of g.members){
+   const score=dist(h,b)+(b.hero?0:1.5)
+   if(b.hp>0&&score<best){best=score;dx=b.x-h.x;dz=b.z-h.z}
+  }
+  if(best===11){dx=sin(player.heading)*6;dz=-cos(player.heading)*6}
+ }
+ const scale=min(1,(chosen===1?7:9)/max(.01,hypot(dx,dz)))
+ return {x:clamp(h.x+dx*scale,-R,R),z:clamp(h.z+dz*scale,-R,R)}
+}
+function cast(){
+ if(stop||time<spellReady)return
+ if(first)return hint('先拖动军团进入战场')
+ const h=player.h,p=targetPoint(),[name,skill,desc,cd,color]=leaders[chosen]
+ spellReady=time+cd
+ const angle=dist(p,h)>.1?atan2(p.z-h.z,p.x-h.x):player.heading-pi/2
+ if(chosen===1){
+  const x=p.x-h.x,z=p.z-h.z
+  for(const a of player.members){
+   a.x=clamp(a.x+x,-R,R);a.z=clamp(a.z+z,-R,R);a.target=null
+  }
+  for(const pos of player.history){pos[0]+=x;pos[1]+=z}
+  nearbyEnemies(h,p,4,v=>status(v,'stun',1.65))
+  echo(p.x,p.z,4,color)
+ }else if(chosen===3){
+  player.sanctuary=time+3
+  for(const a of player.members)a.stun=a.root=a.slow=a.silence=0
+ }else if(chosen===5){
+  nearbyEnemies(h,p,4,v=>{poison(h,v,true);hit(h,v,6)})
+  echo(p.x,p.z,4,color)
+ }else{
+  if(chosen===4){p.x=h.x;p.z=h.z}
+  fields.push({...p,angle,id:chosen,color,start:time,next:time,count:0,seen:new Set()})
+ }
+ burst(h,parseInt(color.slice(1),16),12);hint(name+' · '+skill,1.35)
+}
+castButton.onpointerdown=e=>{
+ if(stop||e.button!==0||aim)return
+ if(time<spellReady)return hint('技能冷却中 · '+Math.ceil(spellReady-time)+' 秒',.7)
+ castButton.setPointerCapture(e.pointerId)
+ aim={id:e.pointerId,x:e.clientX,y:e.clientY,drag:false}
+}
+castButton.onpointermove=e=>{
+ if(aim?.id!==e.pointerId)return
+ const x=e.clientX-aim.x,z=e.clientY-aim.y
+ aim.drag=hypot(x,z)>9;aim.dx=x*.105;aim.dz=z*.105
+}
+castButton.onpointerup=e=>{if(aim?.id===e.pointerId){castButton.onpointermove(e);cast();aim=null}}
+castButton.onpointercancel=()=>{aim=null}
+castButton.onclick=e=>{if(e.detail===0)cast()}
+function spellStep(dt){
+ const h=player.h
+ for(const spider of detonations){
+  nearbyEnemies(spider,spider,1.6,v=>hit(spider,v,6))
+  echo(spider.x,spider.z,1.6,'#ff8944')
+ }
+ detonations.length=0
+ for(const f of fields){
+  if(f.next>time)continue
+  f.count++
+  if(f.id===0){
+   f.next=time+.48
+   const target=player.foes.find(g=>dist(g.h,f)<6)
+   if(target){f.x+=(target.h.x-f.x)*.28;f.z+=(target.h.z-f.z)*.28}
+   nearbyEnemies(h,f,3,v=>hit(h,v,4))
+   echo(f.x,f.z,3,f.color)
+  }else if(f.id===2){
+   f.next=time+.27
+   const m={x:f.x+rand(-2,2),z:f.z+rand(-2,2)}
+   nearbyEnemies(h,m,2.45,v=>hit(h,v,9,1.4))
+   burst(m,0xceacff,10);echo(m.x,m.z,2.45,f.color)
+  }else{
+   f.x+=cos(f.angle)*dt*17;f.z+=sin(f.angle)*dt*17
+   nearbyEnemies(h,f,2.1,v=>{
+    if(!f.seen.has(v)){f.seen.add(v);hit(h,v,!v.hero&&v.hp<v.maxhp*.5?120:22,3)}
+   })
+  }
+ }
+ if(fields.length)fields=fields.filter(f=>f.id===4?time-f.start<.75:f.count<(f.id===2?8:7))
+ if(echoes.length)echoes=echoes.filter(e=>time-e.start<.46)
+ for(const s of pets){
+  if(s.a.g.h.hp<=0){s.end=0;continue}
+  if(!s.target||s.target.hp<=0){
+   let best=8;s.target=null
+   nearbyEnemies(s.a,s,8,v=>{const d=dist(v,s);if(d<best){best=d;s.target=v}})
+  }
+  const b=s.target
+  if(!b)continue
+  const d=max(.01,dist(s,b)),k=min(1,dt*7/d)
+  s.x+=(b.x-s.x)*k;s.z+=(b.z-s.z)*k
+  if(d<1&&time>=s.next){
+   if(s.spider){nearbyEnemies(s.a,s,1.8,v=>hit(s.a,v,7));burst(s,0xeb7eff);s.end=0}
+   else{hit(s.a,b,6);s.next=time+.7}
+  }
+ }
+ if(pets.length)pets=pets.filter(s=>s.end>time)
+}
+function drawSpells(change){
+ const cd=Math.ceil(spellReady-time),color=leaders[chosen][4]
+ change(castButton.querySelector('small'),cd>0?cd+' 秒':chosen===3?'全军守护':'点按 / 拖动')
+ castButton.classList.toggle('cool',cd>0)
+ const fill=cd>0?round(100*(1-(spellReady-time)/leaders[chosen][3])):100
+ if(castButton.dataset.fill!==String(fill)){
+  castButton.dataset.fill=fill;castButton.style.setProperty('--fill',fill+'%')
+ }
+ ctx.save()
+ function circle(p,r,c,opacity=.85){
+  const [x,y]=project(p.x,p.z)
+  ctx.globalAlpha=opacity;ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=2.5
+  ctx.beginPath();ctx.ellipse(x,y,r*pixel,r*pixel*tilt,0,0,tau);ctx.stroke()
+  ctx.globalAlpha=opacity*.14;ctx.fill()
+ }
+ for(const f of fields){
+  circle(f,f.id===4?2.1:3,f.color)
+  if(f.id!==4){
+   const [x,y]=project(f.x,f.z)
+   ctx.globalAlpha=.42;ctx.lineWidth=6;ctx.beginPath()
+   const shift=f.id===0?0:pixel*2*sin(time*18)
+   ctx.moveTo(x+shift+pixel*(f.id===2?3:0),y-5*pixel)
+   ctx.lineTo(x+shift,y);ctx.stroke()
+  }
+ }
+ for(const e of echoes){const k=(time-e.start)/.46;circle(e,e.r*(.45+.55*k),e.color,1-k)}
+ if(player.sanctuary>time)circle(player.h,4.5+.24*sin(time*6),color)
+ if(aim){
+  const p=targetPoint(),[x,y]=project(p.x,p.z),[u,v]=project(player.h.x,player.h.z)
+  circle(p,[3,4,4,4.5,2.1,4][chosen],color)
+  ctx.globalAlpha=.95;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo(x,y);ctx.stroke()
+ }
+ ctx.restore()
+}
 function engage(a,b){
  a.g.lastFight=b.g.lastFight=time
  if(!a.g.id||!b.g.id)rest=.93
@@ -493,36 +746,45 @@ function hit(a,b,dmg,power=0){
  const d=max(.1,dist(a,b))
  engage(a,b);b.killer=a.g
  if(!a.g.id)b.g.tagged=time
- b.hp-=dmg*(a.g.id?(b.g.id?.74:1):attack)*(a.blessed?1.25:1)
+ const damage=dmg*(a.g.id?(b.g.id?.74:1):attack)*(a.blessed?1.25:1)*(a.fear>time?.68:1)*(b.weak>time?1.3:1)*(b.armor>time?.55:1)
+ const absorbed=min(damage,b.shield)
+ b.shield-=absorbed;b.hp-=damage-absorbed
+ if(b.g.sanctuary>time&&!b.hero)b.hp=max(1,b.hp)
+ if(a.drain>time&&a.hp>0)a.hp=min(a.maxhp,a.hp+damage*.28)
+ if(b.hp<=0&&a.role?.name==='骷髅兵')summon(a,b.x,b.z)
  b.blink=.13
  power*=b.hero?.26:1
  b.vx+=power*(b.x-a.x)/d;b.vz+=power*(b.z-a.z)/d
  if(dist(b,player.h)<16)burst(b,0xffefad,3)
  if(b.hero&&!b.g.id)shake=.14
 }
-function shoot(a,b,heal=false){
- shots.push({a,b,heal,x:a.x,z:a.z,t:0,duration:.09+dist(a,b)*.037})
- a.cd=heal?1.18:a.kind===4?1.7:a.kind===1?1.05:.95
+function shoot(a,b,heal=false,heavy=false){
+ shots.push({a,b,heal,heavy,x:a.x,z:a.z,t:0,duration:.09+dist(a,b)*.037})
+ a.cd=heal?1.18:a.role.name==='法师'?1.7:a.kind===1?1.05:.91
  a.pulse=.23
  if(!heal)engage(a,b)
 }
-function impact({a,b,heal}){
+function impact({a,b,heal,heavy}){
  if(heal){
   if(b.hp<=0)return
-  b.hp=min(b.maxhp,b.hp+(a.g.id?6:10));burst(b,0x53ffad,6)
- }else if(a.kind===4){
+  b.shield=max(b.shield,4);b.hp=min(b.maxhp,b.hp+(a.g.id?6:10));burst(b,0x53ffad,6)
+ }else if(heavy)hit(a,b,a.g.id?11:17,3)
+ else if(a.role.name==='法师'){
   burst(b,0xff8025,12)
   for(const g of groups)if(g!==a.g&&dist(g.h,b)<12)for(const v of g.members)if(dist(v,b)<1.65)hit(a,v,a.g.id?5:8,1)
- }else hit(a,b,a.kind===1?(a.g.id?7:11):(a.g.id?3:5),.5)
+ }else hit(a,b,a.kind===1?(a.g.id?7:11):(a.g.id?4.5:7),.5)
 }
 function fight(a,b,d){
- if(!b||b.hp<=0||a.cd>0)return
+ if(!b||b.hp<=0||a.silence>time||a.stun>time)return
+ if(!a.hero&&a.special<=time)trigger(a,b,d)
+ if(a.cd>0||b.hp<=0)return
  if(a.range){if(d<=a.range)shoot(a,b);return}
  if(d>a.r+b.r+(a.hero?.92:.4))return
  const ours=!a.g.id,charge=a.charge>0
  a.cd=(a.hero?.52:.68)+rand(-.07,.07);a.pulse=.23
+ if(a.frenzy>time)a.cd*=.5
  hit(a,b,(ours?(a.hero?15:8):(a.hero?9:5.5))*(charge?1.55:1),charge?7:2.2)
- if(a.kind===3||charge&&a.kind===5){
+ if(a.role?.name==='十字军'||charge&&a.role?.name==='冠军骑士'){
   const dx=(b.x-a.x)/max(d,.01),dz=(b.z-a.z)/max(d,.01)
   for(const g of groups)if(g!==a.g&&dist(g.h,b)<12)for(const v of g.members){
    if(v===b)continue
@@ -545,7 +807,7 @@ function deploy(g,initial=false){
  // If the shield line is wiped out, the toughest surviving shooters
  // screen the centre while healers keep their rear positions.
  if(!front.length&&rear.length){
-  rear.sort((a,b)=>(a.kind===2)-(b.kind===2)||b.hp-a.hp)
+  rear.sort((a,b)=>(a.role?.name==='牧师')-(b.role?.name==='牧师')||b.hp-a.hp)
   front.push(...rear.splice(0,Math.ceil(rear.length/3)))
  }
  const h=g.h
@@ -564,7 +826,7 @@ function deploy(g,initial=false){
   }
   // The most durable guards take the outer arc. Healers stay behind the shooters.
   places.sort((a,b)=>b.depth-a.depth)
-  line.sort((a,b)=>sign>0?b.maxhp-a.maxhp:(a.kind===2)-(b.kind===2)||b.range-a.range)
+  line.sort((a,b)=>sign>0?b.maxhp-a.maxhp:(a.role?.name==='牧师')-(b.role?.name==='牧师')||b.range-a.range)
   for(const a of line){
    const side=a.lane??0
    let best=0
@@ -648,7 +910,7 @@ function escort(a,b,dt){
     if(d<1.6){
      x+=(a.x-b.x)*.84/d;z+=(a.z-b.z)*.84/d
     }
-    if((a.kind===0||a.kind===5)&&d>2.4&&d<5.5&&a.rushCD<=0){
+    if((a.role.name==='枪兵'||a.role.name==='冠军骑士')&&d>2.4&&d<5.5&&a.rushCD<=0){
      a.rushCD=4;a.rushUntil=time+.6
     }
     if(a.rushUntil>time)a.charge=a.rushUntil-time
@@ -672,6 +934,7 @@ function retainAlive(list){
 }
 function physics(dt){
  time+=dt;tipTime-=dt;rest=max(0,rest-dt);shake=max(0,shake-dt)
+ spellStep(dt)
  for(const shot of shots){
   shot.t+=dt
   if(shot.t>=shot.duration)impact(shot)
@@ -685,13 +948,14 @@ function physics(dt){
  run=wants&&energy>(run?0:.18)
  energy=clamp(energy+(run?-.32:wants?0:.19)*dt,0,1)
  if(run)speed=9.7
+ if(player.sanctuary>time)speed*=1.18
  marching=d>.08
  if(marching&&first){first=false;startTime=time;hint('按住冲刺收队 · 脱战后复活',2)}
  nearby=0
 
  for(let g of groups){
  g.angels.length=0
- for(const member of g.members)if(member.kind===6)g.angels.push(member)
+ for(const member of g.members)if(member.role?.name==='大天使')g.angels.push(member)
  let leader=g.h
  if(g.id)plan(g,dt)
  g.foes.length=0
@@ -709,6 +973,11 @@ function physics(dt){
  }
  for(let a of units){
  if(a.hp<=0)continue
+ if(a.egg&&time>a.hatchUntil)a.egg=null
+ if(a.poison&&time>=a.poisonTick){
+  if(time>a.poisonEnd){a.poison=null;a.egg=null}
+  else{a.poisonTick=time+.5;hit(a.poison,a,a.egg?3.5:2);if(a.hp<=0)continue}
+ }
  a.blessed=false
  for(const v of a.g.angels)if(v.hp>0&&dist(a,v)<4.6){a.blessed=true;break}
  a.charge=max(0,a.charge-dt);a.rushCD=max(0,a.rushCD-dt);a.cd=max(0,a.cd-dt)
@@ -720,7 +989,7 @@ function physics(dt){
  }
  let b=a.target
  if(b&&(dist(b,hero)>9.8||!a.g.foes.includes(b.g)))b=a.target=null
- if(a.kind===2&&!recall&&a.cd<=0&&(ours||!first)){
+ if(a.role?.name==='牧师'&&a.silence<=time&&a.stun<=time&&!recall&&a.cd<=0&&(ours||!first)){
   let ally=null,lowest=.96
   for(const v of a.g.members){
    if(v.hp>0&&v.hp/v.maxhp<lowest&&dist(a,v)<5&&!shots.some(s=>s.heal&&s.b===v)){
@@ -740,7 +1009,7 @@ function physics(dt){
   force=clamp((l-a.range*.76)*4,away>4.6?0:-3.4,5)
   steer(a,dx*force/l,dz*force/l,5,8,dt)
  }else{
- if((a.kind===0||a.kind===5)&&l>2.4&&l<5.5&&a.rushCD<=0){
+ if((a.role.name==='枪兵'||a.role.name==='冠军骑士')&&l>2.4&&l<5.5&&a.rushCD<=0){
   a.charge=.67;a.rushCD=4
  }
  if(a.charge>0)force=11
@@ -760,7 +1029,8 @@ function physics(dt){
  }
  }
  if(b)fight(a,b,dist(a,b))
- a.x+=a.vx*dt;a.z+=a.vz*dt
+ const pace=a.stun>time||a.root>time?0:a.slow>time?.45:a.g.sanctuary>time?1.18:1
+ a.x+=a.vx*dt*pace;a.z+=a.vz*dt*pace
  }
  // Weighted circle contacts allow local compression, recoil and sliding.
  for(let rep=0;rep<3;rep++){
@@ -795,6 +1065,8 @@ function physics(dt){
  a.yaw+=atan2(sin(angle-a.yaw),cos(angle-a.yaw))*min(1,dt*14)
  }
  for(const a of units)if(a.hp<=0&&!a.hero){
+  if(a.egg&&a.hatchUntil>=time)summon(a.egg,a.x,a.z,true)
+  if(a.role.name==='火蜘蛛')detonations.push(a)
   if(dist(a,h)<16)burst(a,a.g.color)
   if(a.killer===player)collect(a)
   else if(a.killer)a.killer.reserve++
@@ -837,8 +1109,9 @@ function physics(dt){
 function drawUnit(a,compact){
  let hero=a.hero,ours=a.g.id===0,x=a.x,z=a.z,y=a.yaw,s=(hero?1.57:1)*(1-a.spawn*1.6),speed=min(1,hypot(a.vx,a.vz)/3)
  let h=.04+.106*abs(sin(a.stride))*speed+.014*sin(time*3+a.phase),atk=sin(pi*a.pulse/.23)
- let color=a.blink>.06?0xfff5cb:a.g.color,dark=a.g.dark
+ let color=a.blink>.06?0xfff5cb:a.stun>time?0xb3edff:a.g.color,dark=a.g.dark
  dots(null,x+.106,.025,z-.06,s*.96,.019,s*.81)
+ if(a.shield>0||a.root>time||a.poisonEnd>time)rings(a.shield?0xffda68:a.root>time?0x45ffa3:0xe076ff,x,.05,z,.52,1,.52)
  if(hero){
  rings(ours?0xffe16a:a.g.color,x,.038,z,.95,1,.95)
  rings(ours?0x166eff:dark,x,.04,z,.82,1,.82)
@@ -849,15 +1122,21 @@ function drawUnit(a,compact){
  const drawPart=up===.745||hero&&up===.386?helmets:blocks
  drawPart(k,x+(side*c+reach*f)*s,h+up*s,z+(reach*c-side*f)*s,w*s,b*s,d*s,y,tilt)
  }
+ if(a.sheep>time&&a.stun>time){
+  part(0xfff6e6,0,.48,0,.78,.68,.8)
+  part(0x4d4052,0,.58,.41,.44,.42,.34)
+  for(const j of [-1,1])part(0x554454,j*.22,.13,0,.15,.25,.38)
+  return
+ }
  if(compact&&!hero){
-  const accent=roles[a.kind].color
+  const accent=a.role.color
   part(dark,0,.17,0,.47,.31,.41)
   part(color,0,.61,0,.65,.76,.58)
   part(0x132435,0,.72,.283,.49,.14,.051)
   part(accent,0,1,-.03,.44,.08,.43)
   if(a.range)part(accent,.31,.64,.28,.14,.66,.13)
   else part(0xfaf1d7,.29,.5,.49+atk*.32,.11,.12,.76)
-  if(a.kind===2)part(0xffffff,0,1.056,0,.12,.05,.42)
+  if(a.role.name==='牧师')part(0xffffff,0,1.056,0,.12,.05,.42)
   if(a.blessed)rings(0xffe586,x,.05,z,.46,1,.46)
   return
  }
@@ -870,15 +1149,25 @@ function drawUnit(a,compact){
  if(hero){
  part(gold,0,.958,0,.688,.15,.628)
  for(let b of [-1,1])for(let k of [-1,1])part(gold,b*.265,1.097,k*.231,.148,.21,.148)
- part(0xfff4b2,0,1.08,0,.215,.223,.214)
+ const crest=ours?parseInt(leaders[chosen][4].slice(1),16):0xfff4b2
+ part(crest,0,1.1,0,.28,.28,.28)
+ if(ours){
+  if(chosen>=2)for(const j of [-1,1]){
+   part(crest,j*.405,1.13,-.1,.135,.52,.15,j*(chosen>=4?-.42:-.95))
+  }
+  if(chosen%2){
+   part(0x624325,.44,.72,.28,.092,1.33,.092)
+   part(crest,.44,1.39,.28,.235,.235,.235)
+  }
+ }
  }else{
- const capColor=roles[a.kind].color
+ const capColor=a.role.color
  part(color,0,.94,-.035,.67,.15,.61)
  part(capColor,0,1.018,-.035,.43,.07,.41)
  if(a.blessed)rings(0xffe586,x,.05,z,.46,1,.46)
  if(a.charge>0)chips(capColor,x-f*.52,.17,z-c*.52,.32,.045,1.12,y)
- if(a.kind===6)for(const j of [-1,1])part(0xfff8da,j*.42,.78,-.2,.22,.67,.19,-j*.52)
- if(a.kind===2){
+ if(a.role.name==='大天使')for(const j of [-1,1])part(0xfff8da,j*.42,.78,-.2,.22,.67,.19,-j*.52)
+ if(a.role?.name==='牧师'){
   part(0xffffff,0,1.072,-.035,.115,.06,.41)
   part(0xffffff,0,1.072,-.035,.41,.06,.115)
  }
@@ -892,7 +1181,7 @@ function drawUnit(a,compact){
   }
   return
  }
- if(a.kind===0||a.kind===5){
+ if(a.role.name==='枪兵'||a.role.name==='冠军骑士'){
   part(dark,-.29,.44,.39,.5,.66,.13)
   part(capColor,-.29,.44,.46,.36,.49,.06)
   part(0x714325,.32,.52,.4,.085,.09,1.35)
@@ -997,7 +1286,7 @@ function overlay(){
  change($('soulCount'),String(souls))
  $('wallet').classList.toggle('gain',time-lastGain<.5)
  if(wisps.length||time-lastGain<1.3)drawSouls()
- updateRaise(change);showRevival()
+ updateRaise(change);drawSpells(change);showRevival()
  $('hint').style.opacity=tipTime>0?1:0
 }
 const visibleUnits=[]
@@ -1020,11 +1309,16 @@ function draw(dt){
  const threshold=quality<=1.25?64:90
  compact=visibleUnits.length>(compact?threshold-14:threshold)
  for(const a of visibleUnits)drawUnit(a,compact)
+ for(const s of pets){
+  const r=s.spider?.42:.65
+  blocks(s.spider?0xe27afb:0xcad7ee,s.x,.4,s.z,r,r,r,time*3)
+  rings(s.a.g.color,s.x,.08,s.z,r,1,r)
+ }
  for(const {a,b,x,z,t,duration,heal} of shots){
   if(abs(x-cx)>viewX+8||abs(z-cz)>viewZ+8)continue
   const k=t/duration,u=x+(b.x-x)*k,v=z+(b.z-z)*k,h=.85+sin(k*pi)*.67
-  const color=heal?0x45ff9c:a.kind===4?0xff6614:roles[a.kind].color
-  const y=atan2(b.x-x,b.z-z),w=a.kind===4?.34:.2
+  const color=heal?0x45ff9c:a.role.name==='法师'?0xff6614:a.role.color
+  const y=atan2(b.x-x,b.z-z),w=a.role.name==='法师'?.34:.2
   chips(color,u,h,v,w,w,.54,y)
   chips(0xffffe8,u+sin(y)*.22,h,v+cos(y)*.22,.12,.12,.22,y)
   if(heal)chips(color,u,h,v,.52,.13,.13,y)
@@ -1064,4 +1358,4 @@ function frame(t){
  if(!stop||dirty){draw(dt);dirty=false}
  requestAnimationFrame(frame)
 }
-reset();requestAnimationFrame(frame)
+reset();selectHero();requestAnimationFrame(frame)
