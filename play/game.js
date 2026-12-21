@@ -158,7 +158,7 @@ function recruit(g){
 function roster(){
  if(stop)return
  const nums=counts(player)
- show('军团编队','选择复活时补充的兵种，现有士兵不变。1 魂补 1 人。',[])
+ show('军团编队','厚甲在前，将军居中，远程与治疗在后。选择复活时补充的兵种。1 魂补 1 人。',[])
  const card=document.querySelector('article')
  function row(i,title,desc,color,locked=false){
   const b=document.createElement('button')
@@ -189,6 +189,7 @@ function army(id,x,z,n){
   escape:0,regroup:0,nextEscape:0,reserve:0,refill:0,tagged:-10,lastFight:-10,kills:0,assists:0}
  g.h=make(g,x,z,true);groups.push(g)
  for(let i=0;i<n;i++){let q=i*2.4,r=1.25+.23*sqrt(i)+.043*i;make(g,x+r*cos(q),z+r*sin(q))}
+ if(!id){g.heading=0;deploy(g,true)}
  return g
 }
 // Award immediately. The flight is cosmetic, including when an upgrade pauses play.
@@ -245,7 +246,7 @@ function reset(){
  ;[[-5,-3,13],[5,-3,14],[-21,6,17],[-16,21,18],[18,-20,20],[22,-6,21],
    [-46,-38,17],[-30,-45,18],[26,-44,19],[45,-34,17],
    [-45,26,19],[-35,44,18],[24,40,20],[44,30,19]].forEach(([x,z,n],i)=>army(i+1,x,z,n))
- $('modal').hidden=true;hint('15 军团混战 · 拖动开战，活到最后',7)
+ $('modal').hidden=true;hint('前排开路 · 将军居中 · 远程殿后',7)
 }
 function release(){
  stick.id=dashId=null;stick.u=stick.v=0;keys.clear();$('stick').removeAttribute('style');$('knob').style.transform='';$('dash').className=''
@@ -265,7 +266,7 @@ function frameReport(){
 }
 function pause(){
  if(stop)return
- show('暂停','拖动屏幕控制金冠英雄。松手聚拢，接敌自动出击。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。14 支 AI 军团也会相互厮杀。地图上金边菱形是你，闪圈代表交战。击杀士兵得灵魂，助攻击破英雄得 1 魂。剩 11 队和 6 队时强化，存活到最后获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%'+frameReport(),[['继续战斗',()=>{}],['重新开局',reset]])
+ show('暂停','拖动军团行进，厚甲开路，将军居中，远程与牧师殿后。松手自动朝向附近敌人。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。14 支 AI 军团也会相互厮杀。地图上金边菱形是你，闪圈代表交战。击杀士兵得灵魂，助攻击破英雄得 1 魂。剩 11 队和 6 队时强化，存活到最后获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%'+frameReport(),[['继续战斗',()=>{}],['重新开局',reset]])
 }
 function finish(win){
  mode='over';if(player.kills||player.assists||win){saved=min(5,saved+1);try{localStorage.setItem('legion-guards-1',saved)}catch{}}
@@ -349,9 +350,16 @@ function revive(){
  if(n<=0)return
  revival={x:player.h.x,z:player.h.z,start:time,units:[]}
  for(let i=0;i<n;i++){
-  const q=tau*i/n,r=rand(1.7,3.1)
-  let a=make(player,player.h.x+cos(q)*r,player.h.z+sin(q)*r)
-  a.delay=.34*i/max(1,n-1);a.spawn=.4;revival.units.push(a);burst(a,0x73ffdf,4)
+  const a=make(player,player.h.x,player.h.z)
+  a.delay=.34*i/max(1,n-1);a.spawn=.4;revival.units.push(a)
+ }
+ deploy(player)
+ const fx=sin(player.heading),fz=-cos(player.heading),h=player.h
+ for(const a of revival.units){
+  a.x=clamp(h.x+fx*a.depth-fz*a.lane,-R,R)
+  a.z=clamp(h.z+fz*a.depth+fx*a.lane,-R,R)
+  a.vx=h.vx;a.vz=h.vz;a.yaw=h.yaw
+  burst(a,0x73ffdf,4)
  }
  souls-=n;hint('军团兵力  '+(player.members.length-1-n)+' → '+(player.members.length-1)+'  人',1.85)
 }
@@ -390,7 +398,7 @@ function rebuild(){
  }
 }
 function steer(a,x,z,speed,k,dt){
- let n=max(1,hypot(x,z)/speed),f=1-Math.exp(-dt*k)
+ let n=max(1,hypot(x,z)/max(.001,speed)),f=1-Math.exp(-dt*k)
  a.vx+=(x/n-a.vx)*f;a.vz+=(z/n-a.vz)*f
 }
 // Each commander plans independently. Soldiers can still switch to nearer threats.
@@ -507,6 +515,134 @@ function fight(a,b,d){
  }
  a.charge=0
 }
+// Positions are spring targets in a moving frame, never hard constraints.
+// Rebuild only on roster changes. Keep the same side when filling a gap.
+function deploy(g,initial=false){
+ const front=[],rear=[]
+ for(const a of g.members){
+  if(a.hero)continue
+  if(a.range)rear.push(a)
+  else front.push(a)
+ }
+ // If the shield line is wiped out, the toughest surviving shooters
+ // screen the centre while healers keep their rear positions.
+ if(!front.length&&rear.length){
+  rear.sort((a,b)=>(a.kind===2)-(b.kind===2)||b.hp-a.hp)
+  front.push(...rear.splice(0,Math.ceil(rear.length/3)))
+ }
+ const h=g.h
+ g.size=g.members.length
+ g.guards=front.length
+ for(const line of [front,rear]){
+  const sign=line===front?1:-1
+  const places=[]
+  for(let row=0;places.length<line.length;row++){
+   const r=1.54+row*1.01
+   const n=min(line.length-places.length,Math.floor(r*2.54)+1)
+   for(let i=0;i<n;i++){
+    const q=(i-(n-1)*.5)*.98/r
+    places.push({side:r*sin(q),depth:sign*r*cos(q)})
+   }
+  }
+  // The most durable guards take the outer arc. Healers stay behind the shooters.
+  places.sort((a,b)=>b.depth-a.depth)
+  line.sort((a,b)=>sign>0?b.maxhp-a.maxhp:(a.kind===2)-(b.kind===2)||b.range-a.range)
+  for(const a of line){
+   const side=a.lane??0
+   let best=0
+   for(let i=1;i<places.length&&places[0].depth-places[i].depth<.34;i++){
+    if(abs(places[i].side-side)<abs(places[best].side-side))best=i
+   }
+   const slot=places.splice(best,1)[0]
+   a.lane=slot.side;a.depth=slot.depth
+   a.guard=false;a.screen=sign>0
+   if(initial){a.x=h.x+a.lane;a.z=h.z-a.depth;a.yaw=pi}
+  }
+ }
+ // Keep a centre screen even if the wings chase different opponents.
+ front.sort((a,b)=>abs(a.lane)-abs(b.lane)||b.maxhp-a.maxhp)
+ for(let i=0;i<min(3,Math.ceil(front.length*.22));i++)front[i].guard=true
+}
+function march(g,u,v,speed,dt){
+ if(g.size!==g.members.length)deploy(g)
+ const h=g.h
+ let aim=g.heading,clearance=Infinity,nearest=8,facing=null
+ const len=max(.08,hypot(u,v))
+ if(marching)aim=atan2(u,-v)
+ for(const other of g.foes)for(const b of other.members){
+  if(b.hp<=0)continue
+  const x=b.x-h.x,z=b.z-h.z,d=hypot(x,z)
+  const score=d-(b===g.facing?.65:0)
+  if(!marching&&score<nearest){
+   nearest=score;aim=atan2(x,-z);facing=b
+  }
+  const ahead=x*u+z*v
+  if(ahead>0&&abs(x*v-z*u)<2.05*len)clearance=min(clearance,d)
+ }
+ g.facing=facing
+ const turn=atan2(sin(aim-g.heading),cos(aim-g.heading))
+ g.heading+=clamp(turn,-dt*5.8,dt*5.8)
+ g.fx=sin(g.heading);g.fz=-cos(g.heading)
+ // Ease into reversals so the line can get ahead without teleporting.
+ if(marching&&g.guards){
+  let cover=0
+  for(const a of g.members)if(a.screen){
+   const x=a.x-h.x,z=a.z-h.z
+   if(abs(x*v-z*u)<len*2.6)cover=max(cover,(x*u+z*v)/len)
+  }
+  speed*=.37+.63*clamp(cover/1.55,0,1)
+  if(!run)speed*=clamp((clearance-2.15)/2.15,0,1)
+ }
+ steer(h,speed*u,speed*v,speed,14,dt)
+}
+function escort(a,b,dt){
+ const g=a.g,h=g.h,fx=g.fx,fz=g.fz
+ const dx=a.x-h.x,dz=a.z-h.z
+ const ahead=dx*fx+dz*fz
+ const lag=a.screen?0:.065+.1*a.trail
+ const depth=a.depth+(a.range?-.16:.14)*sin(a.phase+time*2.2)
+ const lateral=a.lane+.11*cos(time*2+a.phase)
+ // A short sample of the actual path gives the rear a soft, curved trail.
+ const path=g.history[min(g.history.length-1,Math.floor(lag*(run?32:60)))]
+ let x=path[0]-fz*lateral+fx*depth,z=path[1]+fx*lateral+fz*depth
+ let spring=run?7:5
+ a.charge=0
+ if(b){
+  const bx=b.x-h.x,bz=b.z-h.z,bd=hypot(bx,bz)
+  const d=max(.01,dist(a,b))
+  if(a.range){
+   // Step into firing range, but never pass the commander to chase a target.
+   const gap=max(0,hypot(b.x-x,b.z-z)-a.range+.28)
+   const advance=min(gap,max(0,-depth-.38),d*.85)
+   x+=advance*(b.x-x)/d;z+=advance*(b.z-z)/d
+   const back=a.screen?0:clamp((2.3-d)*.6,0,.85)
+   x+=back*(a.x-b.x)/d;z+=back*(a.z-b.z)/d
+  }else{
+   const threat=bx*fx+bz*fz
+   const intercept=bd<2.6||threat>-.5&&bd<5.7
+   if(intercept&&(!a.guard||bd<2.65||threat>0&&abs(bx*fz-bz*fx)<1.55)){
+    const reach=bd<2.6?1:min(1,(a.guard?2.55:3.5+abs(a.lane)*.24)/max(.1,bd))
+    x=h.x+bx*reach;z=h.z+bz*reach
+    if(d<1.6){
+     x+=(a.x-b.x)*.84/d;z+=(a.z-b.z)*.84/d
+    }
+    if((a.kind===0||a.kind===5)&&d>2.4&&d<5.5&&a.rushCD<=0){
+     a.rushCD=4;a.rushUntil=time+.6
+    }
+    if(a.rushUntil>time)a.charge=a.rushUntil-time
+    spring=a.charge?10:6
+   }
+  }
+ }
+ const follow=a.range?.96:1
+ let vx=h.vx*follow+(x-a.x)*spring,vz=h.vz*follow+(z-a.z)*spring
+ // Slide around the hero during a sharp turn instead of jamming against the centre.
+ if(ahead*depth<0&&dx*dx+dz*dz<3.8){
+  const side=(-dx*fz+dz*fx>=0?1:-1)*6
+  vx-=fz*side;vz+=fx*side
+ }
+ steer(a,vx,vz,run?15:a.charge?12:9.8,run?12:9,dt)
+}
 function physics(dt){
  time+=dt;tipTime-=dt;rest=max(0,rest-dt);shake=max(0,shake-dt)
  for(const shot of shots){
@@ -525,7 +661,7 @@ function physics(dt){
  marching=d>.08
  if(marching&&first){first=false;startTime=time;hint('按住冲刺收队 · 脱战后复活',2)}
  nearby=0
- steer(h,speed*u/max(1,d),speed*v/max(1,d),speed,12,dt)
+
  for(let g of groups){
  g.angels=g.members.filter(v=>v.kind===6)
  let leader=g.h
@@ -537,6 +673,7 @@ function physics(dt){
   if(range<10.5**2)g.foes.push(other)
   if(!g.id&&range<13**2)nearby++
  }
+ if(!g.id)march(g,u/max(1,d),v/max(1,d),speed,dt)
  // A delay line traces the leader's actual path, retaining the bends.
  g.history.unshift([leader.x,leader.z]);if(g.history.length>64)g.history.pop()
  }
@@ -564,8 +701,9 @@ function physics(dt){
  if(!a.hero){
  // The leading edge can spot a threat even while the column is trailing.
  if(!b&&ours&&!recall&&away<5.8&&h.target&&dist(a,h.target)<8)b=a.target=h.target
- if(b){
- let dx=b.x-a.x,dz=b.z-a.z,l=max(.01,hypot(dx,dz)),force=clamp((l-a.r-b.r-.06)*6,0,ours?6.9:4.5)
+ if(ours)escort(a,b,dt)
+ else if(b){
+ let dx=b.x-a.x,dz=b.z-a.z,l=max(.01,hypot(dx,dz)),force=clamp((l-a.r-b.r-.06)*6,0,4.5)
  if(a.range){
   // Keep a firing line without straying too far from the leader.
   force=clamp((l-a.range*.76)*4,away>4.6?0:-3.4,5)
@@ -582,12 +720,12 @@ function physics(dt){
  }
  }else{
  a.charge=0
- let path=a.g.history,lag=Math.floor(a.trail*(recall?12:ours?36:22))
+ let path=a.g.history,lag=Math.floor(a.trail*(recall?12:22))
  let [x,z]=path[min(path.length-1,lag)]
  let dx=x-a.x,dz=z-a.z,l=max(.01,hypot(dx,dz)),f=max(0,l-1.16)/l
- let push=recall?6.4:ours?3.35:2.7
+ let push=recall?6.4:2.7
  let vx=dx*f*push+.12*sin(time*2.5+a.phase),vz=dz*f*push+.12*cos(time*2+a.phase)
- steer(a,vx,vz,recall?13.5:ours?8.1:5.3,recall?9:5.8,dt)
+ steer(a,vx,vz,recall?13.5:5.3,recall?9:5.8,dt)
  }
  }
  if(b)fight(a,b,dist(a,b))
@@ -622,7 +760,7 @@ function physics(dt){
  for(let a of units){
  if(abs(a.x-cx)>span*.5+5||abs(a.z-cz)>cam.top/tilt+6)continue
  let v=hypot(a.vx,a.vz);a.stride+=v*dt*3.25
- let angle=a.target?atan2(a.target.x-a.x,a.target.z-a.z):v>.25?atan2(a.vx,a.vz):a.yaw
+ let angle=a.target?atan2(a.target.x-a.x,a.target.z-a.z):!a.g.id&&v<1.6?pi-player.heading:v>.25?atan2(a.vx,a.vz):a.yaw
  a.yaw+=atan2(sin(angle-a.yaw),cos(angle-a.yaw))*min(1,dt*14)
  }
  for(const a of units)if(a.hp<=0&&!a.hero){
