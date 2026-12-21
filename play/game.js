@@ -113,7 +113,7 @@ function show(title,line,buttons){
 }
 function pause(){
  if(stop)return
- show('暂停','拖动屏幕控制金冠英雄。松手聚拢，接敌自动出击。按住冲刺会停火召回全队，脱战后点复活补兵。消灭六支红军即可获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%',[['继续战斗',()=>{}],['重新开局',reset]])
+ show('暂停','拖动屏幕控制金冠英雄。松手聚拢，接敌自动出击。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。消灭六支红军即可获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%',[['继续战斗',()=>{}],['重新开局',reset]])
 }
 function finish(win){
  mode='over';if(defeated){saved=min(5,saved+1);try{localStorage.setItem('legion-guards-1',saved)}catch{}}
@@ -214,7 +214,10 @@ addEventListener('pointermove',e=>{if(e.pointerId===stick.id)moveStick(e)})
 function up(e){if(e.pointerId===dashId)dashId=null;if(e.pointerId===stick.id){stick.id=null;stick.u=stick.v=0;$('stick').removeAttribute('style');$('knob').style.transform=''}}
 for(let key of ['pointerup','pointercancel'])addEventListener(key,up)
 $('dash').onpointerdown=e=>{if(!stop){dashId=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId)}}
-$('raise').onclick=revive;$('pause').onclick=pause
+// A second finger can send pointerdown without a click while the stick is held.
+$('raise').onpointerdown=e=>{if(e.button===0)revive()}
+$('raise').onclick=e=>{if(e.detail===0)revive()} // Keyboard and assistive activation
+$('pause').onclick=pause
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Escape'){if(!stop)pause();else if(document.querySelector('article h2')?.textContent==='暂停')document.querySelector('article button').click();return}if(stop)return;keys.add(e.code);if(e.code==='KeyR')revive();if(e.code==='Space')e.preventDefault()})
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',()=>{release();if(!stop&&!first)pause()})
