@@ -47,29 +47,29 @@ function batch(g,mat,capacity){
   }
  };add.mesh=mesh;return add
 }
-const terrain=batch(tile,lit,2500),pines=batch(cone,lit,550),stones=batch(rock,lit,480),shadows=batch(disc,shadow,520),woods=batch(box,lit,390)
-const blocks=batch(tile,lit,3500),helmets=batch(box,lit,240),dots=batch(disc,shadow,260),rings=batch(ring,flat,200),chips=batch(tile,flat,500)
+const terrain=batch(tile,lit,9000),pines=batch(cone,lit,1000),stones=batch(rock,lit,720),shadows=batch(disc,shadow,720),woods=batch(box,lit,390)
+const blocks=batch(tile,lit,4800),helmets=batch(box,lit,240),dots=batch(disc,shadow,480),rings=batch(ring,flat,520),chips=batch(tile,flat,1200)
 const dynamic=[blocks,helmets,dots,rings,chips]
-const R=29
+const R=58
 let seed=142;function rng(){seed=seed*16807%2147483647;return seed/2147483647}
 function world(){
- terrain(0x82b993,0,-.36,0,62,.7,62)
- for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++)terrain([0x87bb94,0x8dbf98,0x8abc96][Math.floor(rng()*3)],i*5.6,-.036,j*5.6,5.601,.07,5.601)
- for(let i=0;i<115;i++){
- let x=rng()*56-28,z=rng()*56-28
+ terrain(0x82b993,0,-.36,0,120,.7,120)
+ for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++)terrain([0x87bb94,0x8dbf98,0x8abc96][Math.floor(rng()*3)],i*5.6,-.036,j*5.6,5.601,.07,5.601)
+ for(let i=0;i<460;i++){
+ let x=rng()*114-57,z=rng()*114-57
  for(let j=0;j<4;j++){
  let a=x+rng()*.95,b=z+rng()*.73
  terrain(i%3?0x71a966:0x649d62,a,.11,b,.084,.28,.11,0,.54)
  terrain(i%3?0x92b865:0xffd565,a-.071,.252,b,.125,.109,.113)
  }
  }
- for(let i=0;i<670;i++){
- const x=rng()*60-30,z=rng()*60-30
+ for(let i=0;i<2680;i++){
+ const x=rng()*118-59,z=rng()*118-59
  terrain(rng()<.52?0x7eae87:0xaacc9c,x,.005,z,.13+rng()*.39,.01,.09+rng()*.2,rng()*.6)
  if(i%4===0)terrain(i%12?0xe6efa5:0xffebb6,x+.13,.05,z,.095,.11,.1)
  }
- for(let j=0;j<4;j++)for(let i=0;i<40;i++){
- let t=i*1.53-30,rx=cos(j*pi/2),rz=sin(j*pi/2),d=30+rng()*.62,x=t*rx-d*rz,z=t*rz+d*rx;
+ for(let j=0;j<4;j++)for(let i=0;i<80;i++){
+ let t=i*1.485-59,rx=cos(j*pi/2),rz=sin(j*pi/2),d=59+rng()*.62,x=t*rx-d*rz,z=t*rz+d*rx;
  stones(0xb0bdb6,x,.08,z,1.75,1.05,1.92,rng()*4)
  if(rng()<.7){
  let h=1.25+rng()*2.1;woods(0x795f46,x,h*.22,z,.37,h*.48,.37)
@@ -79,7 +79,12 @@ function world(){
  terrain(0xd4f1ea,x-rz*1.36,-.05,z+rx*1.36,.77,.04,.21,j*pi/2)
  }
  // small clusters frame the camps without blocking movement
- for(let [x,z] of [[-9,-6],[8,6],[7,-15],[-6,16],[-17,-15],[16,17],[-12,5],[19,-10],[-6,1],[5,-1],[5.8,11],[-5.8,14]]){
+ const clusters=[[-9,-6],[8,6],[7,-15],[-6,16],[-17,-15],[16,17],[-12,5],[19,-10],[-6,1],[5,-1],[5.8,11],[-5.8,14]]
+ while(clusters.length<48){
+  const x=rng()*110-55,z=rng()*110-55
+  if(max(abs(x),abs(z))>24)clusters.push([x,z])
+ }
+ for(const [x,z] of clusters){
  for(let i=0;i<7;i++){
  let u=x+rng()*2,v=z+rng()*1.4,r=.4+rng()*.65
  stones(i%2?0x699879:0x558c73,u,.14,v,r,r*.75,r)
@@ -119,17 +124,19 @@ const keys=new Set(),stick={id:null,x:0,y:0,u:0,v:0};let dashId=null,run=false
 function hint(t,d=2){$('hint').textContent=t;tipTime=d}
 function pop(a,text,color='#fff'){labels.push({x:a.x,z:a.z,text,color,t:0})}
 function burst(a,color,n=6){
+ if(abs(a.x-cx)>span*.5+4||abs(a.z-cz)>cam.top/tilt+4)return
  for(let i=0;i<n;i++){let q=rand(0,tau),v=rand(.9,3.4);sparks.push({x:a.x,z:a.z,h:.48,dx:v*cos(q),dz:v*sin(q),v:rand(1.1,3.7),color,t:0})}
 }
 // Role order also drives the roster, the spawn mix and helmet colours.
+const milestones=[4,9]
 const roles=[
  {name:'枪兵',desc:'持盾冲锋，击退前排',color:0x75ccff,hp:1.24,weight:7},
  {name:'猎弩',desc:'保持距离，弩箭狙击',color:0xffb530,hp:.73,weight:4,range:6},
  {name:'牧师',desc:'优先治疗伤兵，空闲发射光球',color:0x37edaa,hp:.78,weight:2,range:5},
  {name:'十字军',desc:'剑气贯穿一列敌人',color:0xf2f6ff,hp:1.12,weight:2},
  {name:'法师',desc:'爆裂火球，轰击密集敌群',color:0xc281ff,hp:.66,weight:1,range:5.6},
- {name:'冠军骑士',desc:'重甲冲锋，震退周围敌人',color:0xff794f,hp:1.52,weight:3,unlock:2},
- {name:'大天使',desc:'附近友军伤害提升 25%，不叠加',color:0xffed74,hp:1.12,weight:1,unlock:4,range:4.8}
+ {name:'冠军骑士',desc:'重甲冲锋，震退周围敌人',color:0xff794f,hp:1.52,weight:3,unlock:milestones[0]},
+ {name:'大天使',desc:'附近友军伤害提升 25%，不叠加',color:0xffed74,hp:1.12,weight:1,unlock:milestones[1],range:4.8}
 ]
 let focus=-1,shots=[]
 const unlocked=(r,wins)=>wins>=(r.unlock||0)
@@ -140,7 +147,7 @@ function counts(g){
 }
 function recruit(g){
  if(!g.id&&focus>=0)return focus
- const wins=g.id?g.id-1:defeated,nums=counts(g)
+ const wins=g.id?(g.tier>=5?milestones[1]:g.tier>=3?milestones[0]:0):defeated,nums=counts(g)
  let best=-1,index=0
  roles.forEach((r,i)=>{
   const score=r.weight/(nums[i]+.5)
@@ -157,7 +164,7 @@ function roster(){
   const b=document.createElement('button')
   b.className='choice';b.disabled=locked
   b.setAttribute('aria-pressed',String(focus===i))
-  b.innerHTML='<i style="background:'+color+'"></i><span>'+title+'<small>'+desc+'</small></span><strong>'+(locked?'剩 '+(7-roles[i].unlock)+' 队':i<0?'自动':nums[i]+' 人')+'</strong>'
+  b.innerHTML='<i style="background:'+color+'"></i><span>'+title+'<small>'+desc+'</small></span><strong>'+(locked?'剩 '+(teamCount-roles[i].unlock)+' 队':i<0?'自动':nums[i]+' 人')+'</strong>'
   b.onclick=()=>{focus=i;close();hint('复活补兵 · '+(roles[i]?.name||'均衡混编'))}
   card.appendChild(b)
  }
@@ -170,7 +177,7 @@ function roster(){
 $('roster').onclick=roster
 
 function make(g,x,z,hero=false){
- let maxhp=hero?(g.id===0?220:131+g.id*6):(g.id?31+g.id:41)
+ let maxhp=hero?(g.id===0?220:131+g.tier*6):(g.id?31+g.tier:41)
  const kind=hero?-1:recruit(g),role=roles[kind]
  if(role)maxhp=round(maxhp*role.hp)
  let a={g,x,z,kind,range:role?.range||0,charge:0,rushCD:0,id:serial++,hero,hp:maxhp,maxhp,r:hero?.79:.433,vx:0,vz:0,yaw:g.id?pi:0,cd:rand(.05,.45),pulse:0,blink:0,phase:rand(0,tau),target:null,lock:0,trail:rand(.25,1),stride:0,spawn:0}
@@ -178,7 +185,7 @@ function make(g,x,z,hero=false){
 }
 function army(id,x,z,n){
  const [name,color,bg]=banners[id]
- const g={id,name,color,bg,dark:parseInt(bg.slice(1),16),members:[],history:[],foes:[],side:Math.random()<.5?-1:1,
+ const g={id,tier:id?(id-1)%6+1:0,name,color,bg,dark:parseInt(bg.slice(1),16),members:[],history:[],foes:[],side:Math.random()<.5?-1:1,
   escape:0,regroup:0,nextEscape:0,reserve:0,refill:0,tagged:-10,lastFight:-10,kills:0,assists:0}
  g.h=make(g,x,z,true);groups.push(g)
  for(let i=0;i<n;i++){let q=i*2.4,r=1.25+.23*sqrt(i)+.043*i;make(g,x+r*cos(q),z+r*sin(q))}
@@ -229,13 +236,16 @@ function drawSouls(){
  ctx.restore()
 }
 function reset(){
+ frameIndex=frameSamples=frameSum=0;wasPlaying=false
  startTime=0;feed=[];nearby=0
  wisps=[];chainGain=0;lastGain=lastArrival=-10
  focus=-1;shots=[];revival=null;readyLast=false
  units=[];groups=[];sparks=[];labels=[];souls=earned=defeated=0;cap=28;attack=1;level=0;energy=1;rest=0;time=0;stop=false;mode='play';first=true;zoom=1;shake=0
  player=army(0,0,6,16+min(10,saved*2));cx=0;cz=6
- ;[[-5,-3,13],[5,-3,14],[-21,6,17],[-16,21,18],[18,-20,20],[22,-6,21]].forEach(([x,z,n],i)=>army(i+1,x,z,n))
- $('modal').hidden=true;hint('七军混战 · 拖动开战，活到最后',7)
+ ;[[-5,-3,13],[5,-3,14],[-21,6,17],[-16,21,18],[18,-20,20],[22,-6,21],
+   [-46,-38,17],[-30,-45,18],[26,-44,19],[45,-34,17],
+   [-45,26,19],[-35,44,18],[24,40,20],[44,30,19]].forEach(([x,z,n],i)=>army(i+1,x,z,n))
+ $('modal').hidden=true;hint('15 军团混战 · 拖动开战，活到最后',7)
 }
 function release(){
  stick.id=dashId=null;stick.u=stick.v=0;keys.clear();$('stick').removeAttribute('style');$('knob').style.transform='';$('dash').className=''
@@ -246,13 +256,20 @@ function show(title,line,buttons){
  for(let [msg,fn] of buttons){let b=document.createElement('button');b.textContent=msg;b.onclick=()=>{stop=false;$('modal').hidden=true;fn()};card.appendChild(b)}
  $('modal').hidden=false
 }
+// Three seconds of uncapped frame intervals from the device running this match.
+const frameTimes=new Float64Array(1024)
+let frameIndex=0,frameSamples=0,frameSum=0,wasPlaying=false
+function frameReport(){
+ if(frameSum<500)return ''
+ return '<br>最近 '+(frameSum/1000).toFixed(1)+' 秒 · 平均 '+round(frameSamples*1000/frameSum)+' 帧/秒 · 场上 '+units.length+' 人'
+}
 function pause(){
  if(stop)return
- show('暂停','拖动屏幕控制金冠英雄。松手聚拢，接敌自动出击。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。六支 AI 军团也会相互厮杀。地图上金边菱形是你，闪圈代表交战。击杀士兵得灵魂，助攻击破英雄得 1 魂。剩 5 队和 3 队时强化，存活到最后获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%',[['继续战斗',()=>{}],['重新开局',reset]])
+ show('暂停','拖动屏幕控制金冠英雄。松手聚拢，接敌自动出击。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。14 支 AI 军团也会相互厮杀。地图上金边菱形是你，闪圈代表交战。击杀士兵得灵魂，助攻击破英雄得 1 魂。剩 11 队和 6 队时强化，存活到最后获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%'+frameReport(),[['继续战斗',()=>{}],['重新开局',reset]])
 }
 function finish(win){
  mode='over';if(player.kills||player.assists||win){saved=min(5,saved+1);try{localStorage.setItem('legion-guards-1',saved)}catch{}}
- show(win?'全岛第一':'本局第 '+min(7,groups.length+1)+' 名','击破 '+player.kills+' 队 · 助攻 '+player.assists+' 次 · 收集 '+earned+' 魂。<br>击破、助攻或获胜可留下 2 名老兵。下轮以 '+(16+saved*2)+' 名士兵开局。',[['再次出征',reset]])
+ show(win?'全岛第一':'本局第 '+min(teamCount,groups.length+1)+' 名','击破 '+player.kills+' 队 · 助攻 '+player.assists+' 次 · 收集 '+earned+' 魂。<br>击破、助攻或获胜可留下 2 名老兵。下轮以 '+(16+saved*2)+' 名士兵开局。',[['再次出征',reset]])
 }
 function upgrade(){
  level++;let heal=()=>{for(let a of player.members)a.hp=min(a.maxhp,a.hp+a.maxhp*.24);hint('全军恢复 24% 生命',1.5)}
@@ -361,10 +378,16 @@ addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',()=>{release();if(!stop&&!first)pause()})
 addEventListener('contextmenu',e=>e.preventDefault())
 // Fixed timestep. Each unit steers independently. Only occupied cells are visited.
-const grid=new Map(), cell=2.5,hash=(x,z)=>Math.floor(x/cell)+Math.floor(z/cell)*128
+// A bounded grid avoids clearing every cell visited since the start.
+const cell=2.5,grid=Array.from({length:64*64},()=>[]),occupied=[]
 function rebuild(){
- for(let arr of grid.values())arr.length=0
- for(let a of units){let key=hash(a.x,a.z);if(!grid.has(key))grid.set(key,[]);grid.get(key).push(a)}
+ for(const bucket of occupied)bucket.length=0
+ occupied.length=0
+ for(const a of units){
+  const bucket=grid[2080+Math.floor(a.x/cell)+Math.floor(a.z/cell)*64]
+  if(!bucket.length)occupied.push(bucket)
+  bucket.push(a)
+ }
 }
 function steer(a,x,z,speed,k,dt){
  let n=max(1,hypot(x,z)/speed),f=1-Math.exp(-dt*k)
@@ -373,8 +396,12 @@ function steer(a,x,z,speed,k,dt){
 // Each commander plans independently. Soldiers can still switch to nearer threats.
 const banners=[
  ['你',0x1168ef,'#11448b'],['赤焰',0xf13937,'#9e2937'],['夜鸦',0x9741eb,'#5a279a'],
- ['青松',0x12b96c,'#096245'],['琥珀',0xff9321,'#964608'],['蔷薇',0xef4195,'#9c205f'],['玄铁',0x384659,'#283545']
+ ['青松',0x12b96c,'#096245'],['琥珀',0xff9321,'#964608'],['蔷薇',0xef4195,'#9c205f'],['玄铁',0x384659,'#283545'],
+ ['流沙',0xe5c032,'#826510'],['碧潮',0x13b4c4,'#076070'],['赤铜',0x994c29,'#692e16'],
+ ['月白',0xe2ebf9,'#53637d'],['苍苔',0x88bf2d,'#45690c'],['绛雪',0xb71850,'#7e0e3b'],
+ ['暮光',0x6054d6,'#383683'],['霜叶',0xff785c,'#ac3524']
 ]
+const teamCount=banners.length
 let startTime=0,feed=[],nearby=0
 function plan(g,dt){
  const h=g.h
@@ -407,7 +434,7 @@ function plan(g,dt){
  if(fleeing)speed=6.6
  const standoff=g.id%2?2.45:3.55
  const drive=fleeing?-6:h.hp>h.maxhp*.55&&b.hp<b.maxhp*.31?4:clamp((d-standoff)*2,-2,speed)
- const edge=v=>clamp(v,-24,24)-v
+ const edge=v=>clamp(v,5-R,R-5)-v
  const lead=d>5&&!fleeing?.23:0
  steer(h,(dx*drive-dz*flank)/d+edge(h.x)*2+b.vx*lead,
   (dz*drive+dx*flank)/d+edge(h.z)*2+b.vz*lead,speed,6,dt)
@@ -506,9 +533,9 @@ function physics(dt){
  g.foes.length=0
  if(!first)for(const other of groups){
   if(g===other)continue
-  const range=dist(leader,other.h)
-  if(range<10.5)g.foes.push(other)
-  if(!g.id&&range<13)nearby++
+  const range=(leader.x-other.h.x)**2+(leader.z-other.h.z)**2
+  if(range<10.5**2)g.foes.push(other)
+  if(!g.id&&range<13**2)nearby++
  }
  // A delay line traces the leader's actual path, retaining the bends.
  g.history.unshift([leader.x,leader.z]);if(g.history.length>64)g.history.pop()
@@ -574,7 +601,7 @@ function physics(dt){
  const radius=a.r+.79,ix0=Math.floor((a.x-radius)/cell),ix1=Math.floor((a.x+radius)/cell)
  const iz0=Math.floor((a.z-radius)/cell),iz1=Math.floor((a.z+radius)/cell)
  for(let iz=iz0;iz<=iz1;iz++)for(let ix=ix0;ix<=ix1;ix++){
- let bucket=grid.get(ix+128*iz);if(!bucket)continue
+ const bucket=grid[2080+ix+64*iz]
  for(let b of bucket){
  if(a.id>=b.id)continue
  let dx=b.x-a.x,dz=b.z-a.z,r=a.r+b.r,l2=dx*dx+dz*dz
@@ -593,6 +620,7 @@ function physics(dt){
  }
  }
  for(let a of units){
+ if(abs(a.x-cx)>span*.5+5||abs(a.z-cz)>cam.top/tilt+6)continue
  let v=hypot(a.vx,a.vz);a.stride+=v*dt*3.25
  let angle=a.target?atan2(a.target.x-a.x,a.target.z-a.z):v>.25?atan2(a.vx,a.vz):a.yaw
  a.yaw+=atan2(sin(angle-a.yaw),cos(angle-a.yaw))*min(1,dt*14)
@@ -625,7 +653,7 @@ function physics(dt){
  groups=groups.filter(g=>g.h.hp>0);units=units.filter(a=>a.hp>0)
  if(h.hp<=0){finish(false);return}
  if(groups.length===1){finish(true);return}
- if(level<2&&defeated>=(level+1)*2)upgrade()
+ if(level<milestones.length&&defeated>=milestones[level])upgrade()
  if(rest===0){h.hp=min(h.maxhp,h.hp+4*dt)}
  if(wisps.length){
   const before=wisps.length
@@ -636,7 +664,7 @@ function physics(dt){
  sparks=sparks.filter(p=>p.t<.46&&p.h>0)
  for(let p of labels)p.t+=dt;labels=labels.filter(p=>p.t<1.4)
 }
-function drawUnit(a){
+function drawUnit(a,compact){
  let hero=a.hero,ours=a.g.id===0,x=a.x,z=a.z,y=a.yaw,s=(hero?1.57:1)*(1-a.spawn*1.6),speed=min(1,hypot(a.vx,a.vz)/3)
  let h=.04+.106*abs(sin(a.stride))*speed+.014*sin(time*3+a.phase),atk=sin(pi*a.pulse/.23)
  let color=a.blink>.06?0xfff5cb:a.g.color,dark=a.g.dark
@@ -650,6 +678,18 @@ function drawUnit(a){
  let reach=forward+.125*atk
  const drawPart=up===.745||hero&&up===.386?helmets:blocks
  drawPart(k,x+(side*c+reach*f)*s,h+up*s,z+(reach*c-side*f)*s,w*s,b*s,d*s,y,tilt)
+ }
+ if(compact&&!hero){
+  const accent=roles[a.kind].color
+  part(dark,0,.17,0,.47,.31,.41)
+  part(color,0,.61,0,.65,.76,.58)
+  part(0x132435,0,.72,.283,.49,.14,.051)
+  part(accent,0,1,-.03,.44,.08,.43)
+  if(a.range)part(accent,.31,.64,.28,.14,.66,.13)
+  else part(0xfaf1d7,.29,.5,.49+atk*.32,.11,.12,.76)
+  if(a.kind===2)part(0xffffff,0,1.056,0,.12,.05,.42)
+  if(a.blessed)rings(0xffe586,x,.05,z,.46,1,.46)
+  return
  }
  for(let j of [-1,1])part(dark,j*.142,.106,j*.146*sin(a.stride)*speed,.195,.18,.24)
  part(color,0,.386,0,.57,.5,.5)
@@ -716,15 +756,15 @@ function drawRadar(){
   radar.beginPath();radar.moveTo(i,0);radar.lineTo(i,160);radar.moveTo(0,i);radar.lineTo(160,i);radar.stroke()
  }
  for(let i=groups.length-1;i>=0;i--){
-  const g=groups[i],x=80+g.h.x*2.35,y=80+g.h.z*2.35
+  const g=groups[i],x=80+g.h.x*68/R,y=80+g.h.z*68/R
   if(time-g.lastFight<.75){
    radar.strokeStyle='#ffcf63';radar.lineWidth=3
-   radar.beginPath();radar.arc(x,y,14+sin(time*9)*4,0,tau);radar.stroke()
+   radar.beginPath();radar.arc(x,y,10+sin(time*9)*3,0,tau);radar.stroke()
   }
   radar.fillStyle=g.id?'#'+g.color.toString(16).padStart(6,'0'):'#6ccfff'
   radar.lineWidth=g.id?2:4;radar.strokeStyle=g.id?'#eeeeee':'#ffde59'
   radar.beginPath()
-  if(g.id)radar.arc(x,y,8,0,tau)
+  if(g.id)radar.arc(x,y,5.6,0,tau)
   else{radar.moveTo(x,y-12);radar.lineTo(x+11,y);radar.lineTo(x,y+12);radar.lineTo(x-11,y);radar.closePath()}
   radar.fill();radar.stroke()
  }
@@ -739,29 +779,39 @@ function overlay(){
  let L=2.25*pixel
  ctx.beginPath();ctx.moveTo(0,-L-11);ctx.lineTo(9,-L+3);ctx.lineTo(0,-L);ctx.lineTo(-9,-L+3);ctx.fill();ctx.restore()
  }
- for(let a of units){
+ const names=[]
+ const crowded=visibleUnits.length>110
+ for(const a of visibleUnits){
+ if(!a.hero&&crowded&&(a.g.id||a.hp>a.maxhp*.4))continue
  if(!a.hero&&(a.hp===a.maxhp||a.blink<=0&&a.cd<=0))continue
  let [x,y]=project(a.x,a.z,a.hero?2.18:1.22)
  if(x<-1||x>W+1||y<0||y>H)continue
  let w=a.hero?55:max(12,pixel*.54)
  ctx.fillStyle='#182935';ctx.fillRect(x-w/2-1,y-1,w+2,a.hero?7:5)
  ctx.fillStyle=a.g.id?'#ffb66a':'#50edb1';ctx.fillRect(x-w/2,y,w*max(0,a.hp)/a.maxhp,a.hero?5:3)
- if(a.hero&&a.g.id&&y>110&&y<H-130)badge(clamp(x,40,W-40),y-16,a.g.name+' '+(a.g.members.length-1),a.g.bg)
+ if(a.hero&&a.g.id&&y>130&&y<H-130){
+  const bx=clamp(x,40,W-40)
+  if(!names.some(n=>abs(n.x-bx)<75&&abs(n.y-y)<33)){
+   names.push({x:bx,y})
+   badge(bx,y-16,a.g.name+' '+(a.g.members.length-1),a.g.bg)
+  }
+ }
  if(a.hero&&!a.g.id&&first)badge(x,y-16,'你','#14385c')
  }
  const used=[]
  for(let g of groups.slice(1).sort((a,b)=>dist(a.h,player.h)-dist(b.h,player.h))){
+ if(used.length>=6)break
  let [x,y]=project(g.h.x,g.h.z,1.8),dx=x-W/2,dy=y-H/2
  let top=H<500?90:154,low=H<500?130:192
  let k=max(abs(dx)/(W/2-35),abs(dy)/(H/2-(dy<0?top:low)))
  if(k<=1||abs(dx)<W/2-20&&dy>0&&dy<H/2-low+50)continue
  x=W/2+dx/k;y=H/2+dy/k
- if(used.some(p=>hypot(p[0]-x,p[1]-y)<47))continue
+ if(used.some(p=>hypot(p[0]-x,p[1]-y)<47)||names.some(n=>abs(n.x-x)<62&&abs(n.y-16-y)<38))continue
  used.push([x,y]);ctx.save();ctx.translate(x,y);ctx.rotate(atan2(dy,dx));ctx.beginPath();ctx.moveTo(24,0);ctx.lineTo(13,-7);ctx.lineTo(13,7);ctx.fillStyle=g.bg;ctx.fill();ctx.restore();badge(x,y,String(g.members.length-1),g.bg)
  }
  for(let p of labels){let [x,y]=project(p.x,p.z,2.8+p.t);badge(x,y,p.text,'#142d3b',p.color,15)}
  const change=(o,s)=>{if(o.textContent!==s)o.textContent=s}
- change($('count'),(player.members.length-1)+' / '+cap);change($('score'),groups.length+' / 7')
+ change($('count'),(player.members.length-1)+' / '+cap);change($('score'),groups.length+' / '+teamCount)
  for(let i=0;i<feed.length;i++)if(feed[i].end>time){
   const msg=feed[i]
   badge(W/2,(H<500?63:tipTime>0?176:136)+i*25,msg.text,msg.bg,'#fff',12)
@@ -780,6 +830,7 @@ function overlay(){
  updateRaise(change);showRevival()
  $('hint').style.opacity=tipTime>0?1:0
 }
+const visibleUnits=[]
 function draw(dt){
  let h=player.h
  let k=1-Math.exp(-dt*7)
@@ -791,8 +842,13 @@ function draw(dt){
  cam.rotation.x=-Math.asin(tilt);cam.updateProjectionMatrix()
  cullScenery()
  dynamic.forEach(a=>a.reset())
- for(let a of units)if(abs(a.x-cx)<span*.54+2&&abs(a.z-cz)<cam.top/tilt+3)drawUnit(a)
+ visibleUnits.length=0
+ const viewX=span*.5+1.7,viewZ=cam.top/tilt+3
+ for(const a of units)if(abs(a.x-cx)<viewX&&abs(a.z-cz)<viewZ)visibleUnits.push(a)
+ const compact=visibleUnits.length>110||quality<=1.25&&visibleUnits.length>65
+ for(const a of visibleUnits)drawUnit(a,compact)
  for(const {a,b,x,z,t,duration,heal} of shots){
+  if(abs(x-cx)>viewX+8||abs(z-cz)>viewZ+8)continue
   const k=t/duration,u=x+(b.x-x)*k,v=z+(b.z-z)*k,h=.85+sin(k*pi)*.67
   const color=heal?0x45ff9c:a.kind===4?0xff6614:roles[a.kind].color
   const y=atan2(b.x-x,b.z-z),w=a.kind===4?.34:.2
@@ -801,13 +857,25 @@ function draw(dt){
   if(heal)chips(color,u,h,v,.52,.13,.13,y)
  }
  for(let p of sparks){
+ if(abs(p.x-cx)>viewX||abs(p.z-cz)>viewZ)continue
  let w=.16*(1-p.t/.48);chips(p.color,p.x,p.h,p.z,w,w*1.56,w,p.t*8,p.t*11)
  }
  dynamic.forEach(a=>a.send());renderer.render(scene,cam);overlay()
 }
 let last=0,acc=0
 function frame(t){
- let dt=min(.08,(t-last)*.001);last=t
+ const elapsed=t-last
+ if(wasPlaying&&!stop&&elapsed>0){
+  while(frameSamples&&(frameSum+elapsed>3000||frameSamples===frameTimes.length)){
+   frameSum-=frameTimes[frameIndex]
+   frameIndex=(frameIndex+1)%frameTimes.length
+   frameSamples--
+  }
+  frameTimes[(frameIndex+frameSamples)%frameTimes.length]=elapsed
+  frameSum+=elapsed;frameSamples++
+ }
+ wasPlaying=!stop
+ let dt=min(.08,elapsed*.001);last=t
  if(!stop){acc+=dt;while(acc>=1/60&&!stop){physics(1/60);acc-=1/60}}
  if(!stop&&dt>0&&time>1){
   frameCost+=.08*(dt*1000-frameCost);sampleTime+=dt
