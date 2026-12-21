@@ -16,9 +16,19 @@
 #raise.ready em{display:block;position:absolute;bottom:calc(100% + 14px);right:-3px;padding:6px 11px;background:#053c36;color:#9fffde;border:1px solid #80ffca;border-radius:9px;white-space:nowrap;font-size:14px;font-style:normal;pointer-events:none}
 #raise em:after{content:'';position:absolute;bottom:-6px;left:50%;transform:rotate(45deg);width:11px;height:11px;background:#053c36;border-right:1px solid #80ffca;border-bottom:1px solid #80ffca}
 @media(prefers-reduced-motion:reduce){#raise.ready::after{animation:none}}
+#top #roster{width:auto;height:auto;font-size:14px;background:transparent;color:#8effe3;box-shadow:none;padding:9px 6px;margin:-9px -6px;white-space:nowrap}
+#mix{display:flex;gap:2px;height:5px;margin-top:7px;overflow:hidden;border-radius:4px}
+article button.choice{display:flex;align-items:center;gap:11px;padding:9px 11px;background:#203e50;color:white;text-align:left;margin:6px 0;border:1px solid transparent}
+article button.choice[aria-pressed=true]{background:#115449;border-color:#73ffcf}
+.choice i{width:15px;height:15px;border-radius:4px;box-shadow:inset 0 -3px #0002;flex:none}
+.choice strong{margin-left:auto;white-space:nowrap;font-size:13px}
+article .choice small{display:block;color:#c8dae2;letter-spacing:0;font-size:11px;font-weight:500;margin-top:2px}
+.choice:disabled{opacity:.58}
+article:has(.choice){padding:17px 18px}
+article:has(.choice) h2,article:has(.choice) p{margin:5px 0 10px}
 </style>
 <canvas id="view"></canvas><canvas id="fx"></canvas>
-<div id="top"><div id="team"><div class="line"><span>军团</span><strong id="count"></strong></div><div id="life"><i></i></div><div class="line"><small>英雄生命</small><small id="hp"></small></div></div><div id="goal"><div>击破敌军</div><strong id="score"></strong></div><button id="pause" aria-label="暂停与设置"><svg viewBox="0 0 24 24" width="22"><path stroke="white" stroke-width="5" d="M7 4v16M17 4v16"/></svg></button></div>
+<div id="top"><div id="team"><div class="line"><button id="roster">兵种 ›</button><strong id="count"></strong></div><div id="life"><i></i></div><div class="line"><small>英雄生命</small><small id="hp"></small></div><div id="mix"></div></div><div id="goal"><div>击破敌军</div><strong id="score"></strong></div><button id="pause" aria-label="暂停与设置"><svg viewBox="0 0 24 24" width="22"><path stroke="white" stroke-width="5" d="M7 4v16M17 4v16"/></svg></button></div>
 <div id="hint">拖动屏幕带队，靠近红军自动出击</div><div id="stick"><div id="knob"></div></div><div id="actions"><button id="dash"><b>冲刺</b><small>按住收队</small></button><button id="raise"><em></em><svg class="cross" viewBox="0 0 24 24" fill="currentColor"><path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z"/></svg><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v4"/></svg><b>复活</b><small></small></button></div>
 <div id="modal" hidden><article></article></div>
-<script src="three.min.js"></script><script src="game.js?v=3"></script></html>
+<script src="three.min.js"></script><script src="game.js?v=4"></script></html>
