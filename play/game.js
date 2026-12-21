@@ -6,9 +6,16 @@ let renderer;
 try{renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true,alpha:false})}catch(e){$('modal').hidden=false;document.querySelector('article').textContent='请用开启 WebGL 的 Safari 或 Chrome 打开这个页面。';throw e}
 const ctx=$('fx').getContext('2d'), tilt=.808, rise=sqrt(1-tilt*tilt)
 let W,H,pixel,span,zoom=1,cx=0,cz=0;
+// Scale the 3D buffer independently of the text and touch coordinates.
+let quality=1.5,frameCost=17,sampleTime=0,dirty=true
+function resizeWorld(){
+ renderer.setPixelRatio(min(quality,devicePixelRatio||1,sqrt(1500000/W/H)))
+ renderer.setSize(W,H,false)
+ dirty=true
+}
 function size(){
  W=innerWidth;H=innerHeight;let d=min(2,devicePixelRatio||1,Math.sqrt(2350000/W/H));
- renderer.setPixelRatio(d);renderer.setSize(W,H,false);
+ resizeWorld()
  $('fx').width=round(W*d);$('fx').height=round(H*d);ctx.setTransform(d,0,0,d,0,0);
 }
 size();addEventListener('resize',size);
@@ -23,7 +30,7 @@ function cube(){
  b.copy(a).clampScalar(-.33,.33);a.sub(b).normalize();n.setXYZ(i,a.x,a.y,a.z);a.multiplyScalar(.17).add(b);p.setXYZ(i,a.x,a.y,a.z)
  }return g
 }
-const box=cube(),tile=new T.BoxGeometry(),rock=new T.DodecahedronGeometry(.5),cone=new T.ConeGeometry(.5,1,7),disc=new T.CylinderGeometry(.5,.5,.5,20),ring=new T.RingGeometry(.92,1,48).rotateX(-pi/2),diamond=new T.OctahedronGeometry(.5)
+const box=cube(),tile=new T.BoxGeometry(),rock=new T.DodecahedronGeometry(.5),cone=new T.ConeGeometry(.5,1,7),disc=new T.CircleGeometry(.5,10).rotateX(-pi/2),ring=new T.RingGeometry(.92,1,48).rotateX(-pi/2)
 const lit=new T.MeshLambertMaterial(),flat=new T.MeshBasicMaterial(),shadow=new T.MeshBasicMaterial({color:0x122f41,transparent:true,opacity:.22,depthWrite:false})
 let dummy=new T.Object3D(),col=new T.Color()
 function batch(g,mat,capacity){
@@ -33,11 +40,16 @@ function batch(g,mat,capacity){
  dummy.position.set(x,h,z);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.scale.set(w,y,d);dummy.updateMatrix()
  mesh.setMatrixAt(i,dummy.matrix);if(color!=null)mesh.setColorAt(i,col.set(color));mesh.count++
  }
- add.reset=()=>mesh.count=0;add.send=()=>{mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true};return add
+ add.reset=()=>mesh.count=0;add.send=()=>{
+  if(!mesh.count)return
+  for(const attr of [mesh.instanceMatrix,mesh.instanceColor])if(attr){
+   attr.clearUpdateRanges();attr.addUpdateRange(0,mesh.count*attr.itemSize);attr.needsUpdate=true
+  }
+ };add.mesh=mesh;return add
 }
 const terrain=batch(tile,lit,2500),pines=batch(cone,lit,550),stones=batch(rock,lit,480),shadows=batch(disc,shadow,520),woods=batch(box,lit,390)
-const blocks=batch(box,lit,3500),dots=batch(disc,shadow,260),rings=batch(ring,flat,200),gems=batch(diamond,lit,280),chips=batch(tile,flat,500)
-const dynamic=[blocks,dots,rings,gems,chips]
+const blocks=batch(tile,lit,3500),helmets=batch(box,lit,240),dots=batch(disc,shadow,260),rings=batch(ring,flat,200),chips=batch(tile,flat,500)
+const dynamic=[blocks,helmets,dots,rings,chips]
 const R=29
 let seed=142;function rng(){seed=seed*16807%2147483647;return seed/2147483647}
 function world(){
@@ -75,6 +87,31 @@ function world(){
  }}
 }
 world()
+// Keep precomputed transforms. Repack the visible scenery only after
+// crossing a camera cell, with extra space for tall trees and shadows.
+const scenery=[terrain,pines,stones,shadows,woods].map(batch=>{
+ const m=batch.mesh
+ return {batch,count:m.count,matrices:m.instanceMatrix.array.slice(),colors:m.instanceColor?.array.slice()}
+})
+let lastCell=''
+function cullScenery(){
+ const x=round(cx/4)*4,z=round(cz/4)*4,w=Math.ceil(span/8)*4+3,h=Math.ceil(cam.top/tilt/4)*4+6
+ const cellKey=[x,z,w,h].join()
+ if(lastCell===cellKey)return
+ lastCell=cellKey
+ for(const {batch,count,matrices,colors} of scenery){
+  const mesh=batch.mesh
+  batch.reset()
+  for(let i=0;i<count;i++){
+   const j=i*16
+   if(!(batch===terrain&&i===0)&&(abs(matrices[j+12]-x)>w+abs(matrices[j])||abs(matrices[j+14]-z)>h+abs(matrices[j+10])))continue
+   const n=mesh.count++
+   for(let k=0;k<16;k++)mesh.instanceMatrix.array[n*16+k]=matrices[j+k]
+   if(colors)for(let k=0;k<3;k++)mesh.instanceColor.array[n*3+k]=colors[i*3+k]
+  }
+  batch.send()
+ }
+}
 const teal=0x1168ef,red=0xee493f,gold=0xffc33a
 let player,groups,units,sparks,labels,souls,earned,defeated,attack,cap,time,clock,rest,energy,stop,mode,tipTime,level,first,serial=0,marching,shake=0;
 let saved=0;try{saved=Number(localStorage.getItem('legion-guards-1'))||0}catch{}
@@ -145,7 +182,52 @@ function army(id,x,z,n){
  for(let i=0;i<n;i++){let q=i*2.4,r=1.25+.23*sqrt(i)+.043*i;make(g,x+r*cos(q),z+r*sin(q))}
  return g
 }
+// Award immediately. The flight is cosmetic, including when an upgrade pauses play.
+let wisps=[],chainGain=0,lastGain=-10,lastArrival=-10
+function collect(a){
+ souls++;earned++
+ chainGain=time-lastGain<1.15?chainGain+1:1
+ lastGain=time
+ if(wisps.length>=12)return // Limit overlapping trails, never the soul award.
+ wisps.push({x:a.x,z:a.z,start:time,delay:rand(0,.13),side:rand(-1.8,1.8)})
+}
+const jewel=document.createElement('canvas')
+jewel.width=jewel.height=64
+{
+ const c=jewel.getContext('2d'),glow=c.createRadialGradient(32,32,2,32,32,31)
+ glow.addColorStop(0,'#f5ffff');glow.addColorStop(.42,'#00fff8c9');glow.addColorStop(1,'#06faff00')
+ c.fillStyle=glow;c.fillRect(0,0,64,64)
+ c.beginPath();c.moveTo(32,10);c.lineTo(46,32);c.lineTo(32,54);c.lineTo(18,32);c.closePath()
+ c.lineWidth=3;c.strokeStyle='#006878';c.stroke();c.fillStyle='#bcfff9';c.fill()
+ c.fillStyle='#00d4c9';c.beginPath();c.moveTo(32,32);c.lineTo(44,32);c.lineTo(32,51);c.fill()
+}
+function drawSouls(){
+ const h=player.h,[hx,hy]=project(h.x,h.z,1.3)
+ ctx.save()
+ for(const w of wisps){
+  const t=clamp((time-w.start-w.delay)/.64,0,1)
+  const [x,y]=project(w.x,w.z,.7)
+  for(let j=3;j>=0;j--){
+   const p=max(0,t-j*.058),u=p*p,arc=sin(p*pi)
+   const px=x+(hx-x)*u+w.side*pixel*arc,py=y+(hy-y)*u-arc*pixel*2.35
+   const s=(1-j*.2)*clamp(pixel*1.45,27,44)*(wisps.length>9?.8:1)
+   ctx.globalAlpha=1-j*.24;ctx.drawImage(jewel,px-s/2,py-s/2,s,s)
+  }
+ }
+ const age=time-lastArrival
+ if(age<.45){
+  ctx.globalAlpha=1-age/.45;ctx.strokeStyle='#92fffc';ctx.lineWidth=3
+  ctx.beginPath();ctx.ellipse(hx,hy+pixel*.62,pixel*(.6+age*3),pixel*(.4+age*2),0,0,tau);ctx.stroke()
+ }
+ const elapsed=time-lastGain
+ if(elapsed<1.15&&(!revival||time-revival.start>1.5)){
+  ctx.globalAlpha=min(1,(1.15-elapsed)*4)
+  badge(hx,hy+pixel*3+13-elapsed*8,'灵魂 +'+chainGain,'#043941f5','#8effee',16)
+ }
+ ctx.restore()
+}
 function reset(){
+ wisps=[];chainGain=0;lastGain=lastArrival=-10
  focus=-1;shots=[];revival=null;readyLast=false
  units=[];groups=[];sparks=[];labels=[];souls=earned=defeated=0;cap=28;attack=1;level=0;energy=1;rest=0;time=0;stop=false;mode='play';first=true;zoom=1;shake=0
  player=army(0,0,6,16+min(10,saved*2));cx=0;cz=6
@@ -156,7 +238,7 @@ function release(){
  stick.id=dashId=null;stick.u=stick.v=0;keys.clear();$('stick').removeAttribute('style');$('knob').style.transform='';$('dash').className=''
 }
 function show(title,line,buttons){
- stop=true;release();let card=document.querySelector('article')
+ dirty=true;stop=true;release();let card=document.querySelector('article')
  card.replaceChildren();card.innerHTML='<small>LEGION　/　军团远征</small><h2>'+title+'</h2><p>'+line+'</p>'
  for(let [msg,fn] of buttons){let b=document.createElement('button');b.textContent=msg;b.onclick=()=>{stop=false;$('modal').hidden=true;fn()};card.appendChild(b)}
  $('modal').hidden=false
@@ -181,7 +263,10 @@ function updateRaise(change){
  const el=$('raise'),n=available(),full=player.members.length>cap
  const busy=rest>0&&!full,ready=n>0&&!busy
  el.classList.toggle('busy',busy);el.classList.toggle('ready',ready)
- if(busy)el.style.setProperty('--wait',(rest/.93*100).toFixed(1)+'%')
+ if(busy){
+  const wait=round(rest/.93*20)*5+'%'
+  if(el.style.getPropertyValue('--wait')!==wait)el.style.setProperty('--wait',wait)
+ }
  const main=ready?'复活 +'+n:full?'已满员':busy?'交战中':'复活'
  const sub=full?souls+' 魂待用':busy?souls+' 魂 · 待脱战':ready?(roles[focus]?.name||'均衡混编'):'缺少灵魂'
  change(el.querySelector('b'),main);change(el.querySelector('small'),sub)
@@ -282,8 +367,9 @@ function steer(a,x,z,speed,k,dt){
  let n=max(1,hypot(x,z)/speed),f=1-Math.exp(-dt*k)
  a.vx+=(x/n-a.vx)*f;a.vz+=(z/n-a.vz)*f
 }
+const enemies=[]
 function target(a,limit){
- let best=null,d=limit,arr=a.g.id?player.members:units
+ let best=null,d=limit,arr=a.g.id?player.members:enemies
  for(let b of arr){
  if((b.g.id===0)===(a.g.id===0)||b.hp<=0)continue
  if(!(a.g.id?a.g:b.g).active)continue
@@ -354,13 +440,16 @@ function physics(dt){
  if(run)speed=9.7
  marching=d>.08
  if(marching&&first){first=false;hint('松手聚拢，按住冲刺可召回全队',3)}
+ enemies.length=0
  steer(h,speed*u/max(1,d),speed*v/max(1,d),speed,12,dt)
  for(let g of groups){
+ g.angels=g.members.filter(v=>v.kind===6)
  let leader=g.h
  if(g.id){
  let dl=dist(h,leader),home=hypot(leader.x-g.x,leader.z-g.z)
  if(!first&&dl<8.1||g.members.some(a=>a.blink>0))g.alert=3.2
  g.alert-=dt;g.active=g.alert>0&&home<9.4&&dl<12
+ if(g.active)enemies.push(...g.members)
  let q=time*.39+g.angle
  let ax=g.active?h.x:g.x+1.48*cos(q),az=g.active?h.z:g.z+1.32*sin(q)
  let mult=g.active&&dl<2.15?.06:1
@@ -369,14 +458,14 @@ function physics(dt){
  // A delay line traces the leader's actual path, retaining the bends.
  g.history.unshift([leader.x,leader.z]);if(g.history.length>64)g.history.pop()
  }
- rebuild()
  for(let a of units){
  if(a.hp<=0)continue
- a.blessed=a.g.members.some(v=>v.kind===6&&v.hp>0&&dist(a,v)<4.6)
- for(let key of ['charge','rushCD','cd','blink','pulse','lock','spawn'])a[key]=max(0,a[key]-dt)
+ a.blessed=a.g.angels.some(v=>v.hp>0&&dist(a,v)<4.6)
+ a.charge=max(0,a.charge-dt);a.rushCD=max(0,a.rushCD-dt);a.cd=max(0,a.cd-dt)
+ a.blink=max(0,a.blink-dt);a.pulse=max(0,a.pulse-dt);a.lock=max(0,a.lock-dt);a.spawn=max(0,a.spawn-dt)
  const hero=a.g.h,ours=!a.g.id,recall=ours&&run,away=dist(hero,a)
  if(recall||away>(ours?8.3:7.5)||a.target?.hp<=0)a.target=null
- if(!recall&&a.lock<=0&&away<7.1){
+ if(!recall&&(ours?enemies.length:a.g.active)&&a.lock<=0&&away<7.1){
  a.lock=rand(.09,.18);a.target=target(a,a.hero?2.2:a.range?7:ours?6.1:4.4)
  }
  let b=a.target
@@ -424,11 +513,13 @@ function physics(dt){
  }
  // Weighted circle contacts allow local compression, recoil and sliding.
  for(let rep=0;rep<3;rep++){
- if(rep===1)rebuild()
+ if(rep<2)rebuild()
  for(let a of units){
- const base=hash(a.x,a.z)
- for(let iz=-1;iz<=1;iz++)for(let ix=-1;ix<=1;ix++){
- let bucket=grid.get(base+ix+128*iz);if(!bucket)continue
+ // Only visit cells within one contact radius.
+ const radius=a.r+.79,ix0=Math.floor((a.x-radius)/cell),ix1=Math.floor((a.x+radius)/cell)
+ const iz0=Math.floor((a.z-radius)/cell),iz1=Math.floor((a.z+radius)/cell)
+ for(let iz=iz0;iz<=iz1;iz++)for(let ix=ix0;ix<=ix1;ix++){
+ let bucket=grid.get(ix+128*iz);if(!bucket)continue
  for(let b of bucket){
  if(a.id>=b.id)continue
  let dx=b.x-a.x,dz=b.z-a.z,r=a.r+b.r,l2=dx*dx+dz*dz
@@ -453,22 +544,27 @@ function physics(dt){
  }
  for(let a of units)if(a.hp<=0){
  burst(a,a.g.id?0xff7145:0x54b6ff)
- if(a.g.id&&!a.hero){souls++;earned++;sparks.push({soul:true,x:a.x,z:a.z,h:.5,t:0,color:0x31ffeb})}
+ if(a.g.id&&!a.hero)collect(a)
  }
  if(h.hp<=0){finish(false);return}
  let won=false
  for(let g of groups){
  g.members=g.members.filter(a=>a.hp>0)
  if(g.id&&g.h.hp<=0){
- for(let a of g.members){a.hp=0;souls++;earned++;burst(a,0x54ffdf)}
+ for(let a of g.members){a.hp=0;collect(a);burst(a,0x54ffdf,2)}
  defeated++;won=true;pop(g.h,'击破！','#ffe782');shake=.14
  }
  }
  groups=groups.filter(g=>g.h.hp>0);units=units.filter(a=>a.hp>0)
  if(won){if(defeated===6)finish(true);else if(defeated%2===0)upgrade();else hint('敌方英雄倒下！脱战后点复活补兵',3)}
  if(rest===0){h.hp=min(h.maxhp,h.hp+4*dt)}
- for(let p of sparks){p.t+=dt;if(p.soul){p.x+=(h.x-p.x)*dt*6;p.z+=(h.z-p.z)*dt*6;p.h=1+sin(p.t*5)}else{p.x+=p.dx*dt;p.z+=p.dz*dt;p.h+=p.v*dt;p.v-=12*dt}}
- sparks=sparks.filter(p=>p.t<(p.soul?.58:.46)&&p.h>0)
+ if(wisps.length){
+  const before=wisps.length
+  wisps=wisps.filter(w=>time-w.start-w.delay<.64)
+  if(wisps.length<before)lastArrival=time
+ }
+ for(let p of sparks){p.t+=dt;p.x+=p.dx*dt;p.z+=p.dz*dt;p.h+=p.v*dt;p.v-=12*dt}
+ sparks=sparks.filter(p=>p.t<.46&&p.h>0)
  for(let p of labels)p.t+=dt;labels=labels.filter(p=>p.t<1.4)
 }
 function drawUnit(a){
@@ -483,7 +579,8 @@ function drawUnit(a){
  const f=sin(y),c=cos(y)
  function part(k,side,up,forward,w,b,d,tilt=0){
  let reach=forward+.125*atk
- blocks(k,x+(side*c+reach*f)*s,h+up*s,z+(reach*c-side*f)*s,w*s,b*s,d*s,y,tilt)
+ const drawPart=up===.745||hero&&up===.386?helmets:blocks
+ drawPart(k,x+(side*c+reach*f)*s,h+up*s,z+(reach*c-side*f)*s,w*s,b*s,d*s,y,tilt)
  }
  for(let j of [-1,1])part(dark,j*.142,.106,j*.146*sin(a.stride)*speed,.195,.18,.24)
  part(color,0,.386,0,.57,.5,.5)
@@ -579,6 +676,9 @@ function overlay(){
   mix.dataset.key=key
   mix.innerHTML=nums.map((n,i)=>n?'<i style="flex:'+n+';background:#'+roles[i].color.toString(16).padStart(6,'0')+'"></i>':'').join('')
  }
+ change($('soulCount'),String(souls))
+ $('wallet').classList.toggle('gain',time-lastGain<.5)
+ if(wisps.length||time-lastGain<1.3)drawSouls()
  updateRaise(change);showRevival()
  $('hint').style.opacity=tipTime>0?1:0
 }
@@ -591,6 +691,7 @@ function draw(dt){
  cam.left=-span/2;cam.right=span/2;cam.top=H/pixel/2;cam.bottom=-cam.top
  cam.position.set(cx+rand(-shake,shake)*.38,tilt*58,cz+rise*58)
  cam.rotation.x=-Math.asin(tilt);cam.updateProjectionMatrix()
+ cullScenery()
  dynamic.forEach(a=>a.reset())
  for(let a of units)if(abs(a.x-cx)<span*.54+2&&abs(a.z-cz)<cam.top/tilt+3)drawUnit(a)
  for(const {a,b,x,z,t,duration,heal} of shots){
@@ -602,8 +703,7 @@ function draw(dt){
   if(heal)chips(color,u,h,v,.52,.13,.13,y)
  }
  for(let p of sparks){
- if(p.soul)gems(p.color,p.x,p.h,p.z,.33,.54,.33,p.t*9)
- else {let w=.16*(1-p.t/.48);chips(p.color,p.x,p.h,p.z,w,w*1.56,w,p.t*8,p.t*11)}
+ let w=.16*(1-p.t/.48);chips(p.color,p.x,p.h,p.z,w,w*1.56,w,p.t*8,p.t*11)
  }
  dynamic.forEach(a=>a.send());renderer.render(scene,cam);overlay()
 }
@@ -611,6 +711,15 @@ let last=0,acc=0
 function frame(t){
  let dt=min(.08,(t-last)*.001);last=t
  if(!stop){acc+=dt;while(acc>=1/60&&!stop){physics(1/60);acc-=1/60}}
- draw(dt);requestAnimationFrame(frame)
+ if(!stop&&dt>0&&time>1){
+  frameCost+=.08*(dt*1000-frameCost);sampleTime+=dt
+  if(sampleTime>2){
+   const next=clamp(quality+(frameCost>25?-.25:frameCost<18?.25:0),1,1.75)
+   if(next!==quality){quality=next;resizeWorld()}
+   sampleTime=0
+  }
+ }
+ if(!stop||dirty){draw(dt);dirty=false}
+ requestAnimationFrame(frame)
 }
 reset();requestAnimationFrame(frame)
