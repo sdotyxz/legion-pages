@@ -1,5 +1,6 @@
 'use strict';
-const $=id=>document.getElementById(id), T=THREE, pi=Math.PI, tau=pi*2, {hypot,sin,cos,abs,min,max,round,sqrt,atan2}=Math;
+const $=id=>document.getElementById(id), T=THREE, pi=Math.PI, tau=pi*2, {sin,cos,abs,min,max,round,sqrt,atan2}=Math;
+const hypot=(x,z)=>sqrt(x*x+z*z)
 const clamp=(v,a,b)=>max(a,min(b,v)), rand=(a,b)=>a+Math.random()*(b-a), dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const scene=new T.Scene(),cam=new T.OrthographicCamera(-10,10,10,-10,.1,150);
 let renderer;
@@ -7,14 +8,16 @@ try{renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true,alpha:false})}
 const ctx=$('fx').getContext('2d'), tilt=.808, rise=sqrt(1-tilt*tilt)
 let W,H,pixel,span,zoom=1,cx=0,cz=0;
 // Scale the 3D buffer independently of the text and touch coordinates.
-let quality=1.5,frameCost=17,sampleTime=0,dirty=true
+const touch=matchMedia('(pointer:coarse)').matches
+const maxQuality=touch?1.5:1.75
+let quality=touch?1.25:1.5,sampleTime=0,slowFrames=0,samples=0,stable=0,dirty=true
 function resizeWorld(){
  renderer.setPixelRatio(min(quality,devicePixelRatio||1,sqrt(1500000/W/H)))
  renderer.setSize(W,H,false)
  dirty=true
 }
 function size(){
- W=innerWidth;H=innerHeight;let d=min(2,devicePixelRatio||1,Math.sqrt(2350000/W/H));
+ W=innerWidth;H=innerHeight;let d=min(touch?1.5:2,devicePixelRatio||1,Math.sqrt(2350000/W/H));
  resizeWorld()
  $('fx').width=round(W*d);$('fx').height=round(H*d);ctx.setTransform(d,0,0,d,0,0);
 }
@@ -32,13 +35,28 @@ function cube(){
 }
 const box=cube(),tile=new T.BoxGeometry(),rock=new T.DodecahedronGeometry(.5),cone=new T.ConeGeometry(.5,1,7),disc=new T.CircleGeometry(.5,10).rotateX(-pi/2),ring=new T.RingGeometry(.92,1,48).rotateX(-pi/2)
 const lit=new T.MeshLambertMaterial(),flat=new T.MeshBasicMaterial(),shadow=new T.MeshBasicMaterial({color:0x122f41,transparent:true,opacity:.22,depthWrite:false})
-let dummy=new T.Object3D(),col=new T.Color()
+const dummy=new T.Object3D(),palette=new Map()
 function batch(g,mat,capacity){
  const mesh=new T.InstancedMesh(g,mat,capacity);mesh.frustumCulled=false;mesh.count=0;scene.add(mesh)
  const add=(color,x,h,z,w,y,d,ry=0,rz=0,rx=0)=>{
  let i=mesh.count;if(i>=capacity)return
- dummy.position.set(x,h,z);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.scale.set(w,y,d);dummy.updateMatrix()
- mesh.setMatrixAt(i,dummy.matrix);if(color!=null)mesh.setColorAt(i,col.set(color));mesh.count++
+ // Most parts only rotate around Y. Write the scaled basis directly.
+ if(!rx&&!rz){
+  const m=mesh.instanceMatrix.array,k=i*16,c=cos(ry),s=sin(ry)
+  m[k]=w*c;m[k+1]=0;m[k+2]=-w*s;m[k+3]=0
+  m[k+4]=0;m[k+5]=y;m[k+6]=0;m[k+7]=0
+  m[k+8]=d*s;m[k+9]=0;m[k+10]=d*c;m[k+11]=0
+  m[k+12]=x;m[k+13]=h;m[k+14]=z;m[k+15]=1
+ }else{
+  dummy.position.set(x,h,z);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.scale.set(w,y,d);dummy.updateMatrix()
+  mesh.setMatrixAt(i,dummy.matrix)
+ }
+ if(color!=null){
+  let tint=palette.get(color)
+  if(!tint){tint=new T.Color(color);palette.set(color,tint)}
+  mesh.setColorAt(i,tint)
+ }
+ mesh.count++
  }
  add.reset=()=>mesh.count=0;add.send=()=>{
   if(!mesh.count)return
@@ -180,12 +198,12 @@ function make(g,x,z,hero=false){
  let maxhp=hero?(g.id===0?220:131+g.tier*6):(g.id?31+g.tier:41)
  const kind=hero?-1:recruit(g),role=roles[kind]
  if(role)maxhp=round(maxhp*role.hp)
- let a={g,x,z,kind,range:role?.range||0,charge:0,rushCD:0,id:serial++,hero,hp:maxhp,maxhp,r:hero?.79:.433,vx:0,vz:0,yaw:g.id?pi:0,cd:rand(.05,.45),pulse:0,blink:0,phase:rand(0,tau),target:null,lock:0,trail:rand(.25,1),stride:0,spawn:0}
+ let a={g,x,z,kind,range:role?.range||0,charge:0,rushCD:0,id:serial++,hero,hp:maxhp,maxhp,r:hero?.79:.433,vx:0,vz:0,yaw:g.id?pi:0,cd:rand(.05,.45),pulse:0,blink:0,phase:rand(0,tau),target:null,lock:0,trail:rand(.25,1),stride:0,spawn:0,blessed:false,killer:null,guard:false,screen:false,lane:0,depth:0,rushUntil:0,delay:0}
  units.push(a);g.members.push(a);return a
 }
 function army(id,x,z,n){
  const [name,color,bg]=banners[id]
- const g={id,tier:id?(id-1)%6+1:0,name,color,bg,dark:parseInt(bg.slice(1),16),members:[],history:[],foes:[],side:Math.random()<.5?-1:1,
+ const g={id,tier:id?(id-1)%6+1:0,name,color,bg,dark:parseInt(bg.slice(1),16),members:[],history:Array.from({length:32},()=>[x,z]),head:0,angels:[],foes:[],side:Math.random()<.5?-1:1,
   escape:0,regroup:0,nextEscape:0,reserve:0,refill:0,tagged:-10,lastFight:-10,kills:0,assists:0}
  g.h=make(g,x,z,true);groups.push(g)
  for(let i=0;i<n;i++){let q=i*2.4,r=1.25+.23*sqrt(i)+.043*i;make(g,x+r*cos(q),z+r*sin(q))}
@@ -566,7 +584,7 @@ function deploy(g,initial=false){
 function march(g,u,v,speed,dt){
  if(g.size!==g.members.length)deploy(g)
  const h=g.h
- let aim=g.heading,clearance=Infinity,nearest=8,facing=null
+ let aim=g.heading,clearance=1,nearest=8,facing=null
  const len=max(.08,hypot(u,v))
  if(marching)aim=atan2(u,-v)
  for(const other of g.foes)for(const b of other.members){
@@ -576,8 +594,12 @@ function march(g,u,v,speed,dt){
   if(!marching&&score<nearest){
    nearest=score;aim=atan2(x,-z);facing=b
   }
-  const ahead=x*u+z*v
-  if(ahead>0&&abs(x*v-z*u)<2.05*len)clearance=min(clearance,d)
+  // Only brake for a blocked path, not a near miss on the flank.
+  const ahead=(x*u+z*v)/len,side=abs(x*v-z*u)/len
+  if(ahead>0&&side<2.4){
+   const risk=clamp(ahead/.95,0,1)*clamp((2.4-side)/1.35,0,1)
+   clearance=min(clearance,1-risk*clamp((4.3-d)/2.15,0,1))
+  }
  }
  g.facing=facing
  const turn=atan2(sin(aim-g.heading),cos(aim-g.heading))
@@ -591,7 +613,7 @@ function march(g,u,v,speed,dt){
    if(abs(x*v-z*u)<len*2.6)cover=max(cover,(x*u+z*v)/len)
   }
   speed*=.37+.63*clamp(cover/1.55,0,1)
-  if(!run)speed*=clamp((clearance-2.15)/2.15,0,1)
+  if(!run)speed*=clearance
  }
  steer(h,speed*u,speed*v,speed,14,dt)
 }
@@ -603,7 +625,7 @@ function escort(a,b,dt){
  const depth=a.depth+(a.range?-.16:.14)*sin(a.phase+time*2.2)
  const lateral=a.lane+.11*cos(time*2+a.phase)
  // A short sample of the actual path gives the rear a soft, curved trail.
- const path=g.history[min(g.history.length-1,Math.floor(lag*(run?32:60)))]
+ const path=g.history[(g.head+Math.floor(lag*(run?32:60)))&31]
  let x=path[0]-fz*lateral+fx*depth,z=path[1]+fx*lateral+fz*depth
  let spring=run?7:5
  a.charge=0
@@ -643,6 +665,11 @@ function escort(a,b,dt){
  }
  steer(a,vx,vz,run?15:a.charge?12:9.8,run?12:9,dt)
 }
+function retainAlive(list){
+ let count=0
+ for(let i=0;i<list.length;i++)if(list[i].hp>0)list[count++]=list[i]
+ list.length=count
+}
 function physics(dt){
  time+=dt;tipTime-=dt;rest=max(0,rest-dt);shake=max(0,shake-dt)
  for(const shot of shots){
@@ -663,7 +690,8 @@ function physics(dt){
  nearby=0
 
  for(let g of groups){
- g.angels=g.members.filter(v=>v.kind===6)
+ g.angels.length=0
+ for(const member of g.members)if(member.kind===6)g.angels.push(member)
  let leader=g.h
  if(g.id)plan(g,dt)
  g.foes.length=0
@@ -675,11 +703,14 @@ function physics(dt){
  }
  if(!g.id)march(g,u/max(1,d),v/max(1,d),speed,dt)
  // A delay line traces the leader's actual path, retaining the bends.
- g.history.unshift([leader.x,leader.z]);if(g.history.length>64)g.history.pop()
+ g.head=(g.head+31)&31
+ const point=g.history[g.head]
+ point[0]=leader.x;point[1]=leader.z
  }
  for(let a of units){
  if(a.hp<=0)continue
- a.blessed=a.g.angels.some(v=>v.hp>0&&dist(a,v)<4.6)
+ a.blessed=false
+ for(const v of a.g.angels)if(v.hp>0&&dist(a,v)<4.6){a.blessed=true;break}
  a.charge=max(0,a.charge-dt);a.rushCD=max(0,a.rushCD-dt);a.cd=max(0,a.cd-dt)
  a.blink=max(0,a.blink-dt);a.pulse=max(0,a.pulse-dt);a.lock=max(0,a.lock-dt);a.spawn=max(0,a.spawn-dt)
  const hero=a.g.h,ours=!a.g.id,recall=ours?run:(time<a.g.escape||time<a.g.regroup),away=dist(hero,a)
@@ -721,7 +752,7 @@ function physics(dt){
  }else{
  a.charge=0
  let path=a.g.history,lag=Math.floor(a.trail*(recall?12:22))
- let [x,z]=path[min(path.length-1,lag)]
+ let [x,z]=path[(a.g.head+lag)&31]
  let dx=x-a.x,dz=z-a.z,l=max(.01,hypot(dx,dz)),f=max(0,l-1.16)/l
  let push=recall?6.4:2.7
  let vx=dx*f*push+.12*sin(time*2.5+a.phase),vz=dz*f*push+.12*cos(time*2+a.phase)
@@ -769,7 +800,7 @@ function physics(dt){
   else if(a.killer)a.killer.reserve++
  }
  for(const g of groups){
-  g.members=g.members.filter(a=>a.hp>0)
+  retainAlive(g.members)
   if(!g.id||g.h.hp>0)continue
   const killer=g.h.killer,ours=killer===player
   const assist=!ours&&time-g.tagged<3.5&&dist(g.h,h)<12
@@ -788,7 +819,8 @@ function physics(dt){
   feed.length=min(2,feed.length)
   if(ours||assist){pop(g.h,ours?'击破！':'助攻 +1 魂','#ffe782');shake=.14}
  }
- groups=groups.filter(g=>g.h.hp>0);units=units.filter(a=>a.hp>0)
+ if(h.hp<=0||groups.length!==teamCount-defeated)groups=groups.filter(g=>g.h.hp>0)
+ retainAlive(units)
  if(h.hp<=0){finish(false);return}
  if(groups.length===1){finish(true);return}
  if(level<milestones.length&&defeated>=milestones[level])upgrade()
@@ -969,6 +1001,7 @@ function overlay(){
  $('hint').style.opacity=tipTime>0?1:0
 }
 const visibleUnits=[]
+let compact=false
 function draw(dt){
  let h=player.h
  let k=1-Math.exp(-dt*7)
@@ -983,7 +1016,9 @@ function draw(dt){
  visibleUnits.length=0
  const viewX=span*.5+1.7,viewZ=cam.top/tilt+3
  for(const a of units)if(abs(a.x-cx)<viewX&&abs(a.z-cz)<viewZ)visibleUnits.push(a)
- const compact=visibleUnits.length>110||quality<=1.25&&visibleUnits.length>65
+ // Separate thresholds stop models flickering as troops cross the viewport.
+ const threshold=quality<=1.25?64:90
+ compact=visibleUnits.length>(compact?threshold-14:threshold)
  for(const a of visibleUnits)drawUnit(a,compact)
  for(const {a,b,x,z,t,duration,heal} of shots){
   if(abs(x-cx)>viewX+8||abs(z-cz)>viewZ+8)continue
@@ -1016,11 +1051,14 @@ function frame(t){
  let dt=min(.08,elapsed*.001);last=t
  if(!stop){acc+=dt;while(acc>=1/60&&!stop){physics(1/60);acc-=1/60}}
  if(!stop&&dt>0&&time>1){
-  frameCost+=.08*(dt*1000-frameCost);sampleTime+=dt
-  if(sampleTime>2){
-   const next=clamp(quality+(frameCost>25?-.25:frameCost<18?.25:0),1,1.75)
-   if(next!==quality){quality=next;resizeWorld()}
-   sampleTime=0
+  sampleTime+=dt;samples++
+  if(elapsed>23)slowFrames++
+  if(sampleTime>=1){
+   const struggling=slowFrames>samples*.1
+   stable=slowFrames===0&&visibleUnits.length<80?stable+1:0
+   const next=clamp(quality+(struggling?-.25:stable>=6?.25:0),touch?.85:1,maxQuality)
+   if(next!==quality){quality=next;resizeWorld();stable=0}
+   sampleTime=0;slowFrames=0;samples=0
   }
  }
  if(!stop||dirty){draw(dt);dirty=false}
