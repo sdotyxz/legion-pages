@@ -65,35 +65,35 @@ function batch(g,mat,capacity){
   }
  };add.mesh=mesh;return add
 }
-const terrain=batch(tile,lit,9000),pines=batch(cone,lit,1000),stones=batch(rock,lit,720),shadows=batch(disc,shadow,720),woods=batch(box,lit,390)
-const blocks=batch(tile,lit,4800),helmets=batch(box,lit,430),dots=batch(disc,shadow,480),rings=batch(ring,flat,520),chips=batch(tile,flat,1200)
+const terrain=batch(tile,lit,33000),pines=batch(cone,lit,2048),stones=batch(rock,lit,4000),shadows=batch(disc,shadow,2200),woods=batch(box,lit,680)
+const blocks=batch(tile,lit,9600),helmets=batch(box,lit,600),dots=batch(disc,shadow,1500),rings=batch(ring,flat,1580),chips=batch(tile,flat,2200)
 const dynamic=[blocks,helmets,dots,rings,chips]
 // Local coordinates: +Z faces forward, +Y points up. The same meshes are
 // used for the selection portraits and the moving commander.
-const spikes=batch(cone,lit,220),jewels=batch(new T.OctahedronGeometry(.5),flat,160)
+const spikes=batch(cone,lit,400),jewels=batch(new T.OctahedronGeometry(.5),flat,390)
 const brims=batch(new T.CylinderGeometry(.5,.5,1,12),lit,100)
 dynamic.push(spikes,jewels,brims)
 let castTime=-10
-const R=58
+const R=116
 let seed=142;function rng(){seed=seed*16807%2147483647;return seed/2147483647}
 function world(){
- terrain(0x82b993,0,-.36,0,120,.7,120)
- for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++)terrain([0x87bb94,0x8dbf98,0x8abc96][Math.floor(rng()*3)],i*5.6,-.036,j*5.6,5.601,.07,5.601)
- for(let i=0;i<460;i++){
- let x=rng()*114-57,z=rng()*114-57
+ terrain(0x82b993,0,-.36,0,236,.7,236)
+ for(let i=-21;i<=21;i++)for(let j=-21;j<=21;j++)terrain([0x87bb94,0x8dbf98,0x8abc96][Math.floor(rng()*3)],i*5.6,-.036,j*5.6,5.601,.07,5.601)
+ for(let i=0;i<1840;i++){
+ let x=rng()*230-115,z=rng()*230-115
  for(let j=0;j<4;j++){
  let a=x+rng()*.95,b=z+rng()*.73
  terrain(i%3?0x71a966:0x649d62,a,.11,b,.084,.28,.11,0,.54)
  terrain(i%3?0x92b865:0xffd565,a-.071,.252,b,.125,.109,.113)
  }
  }
- for(let i=0;i<2680;i++){
- const x=rng()*118-59,z=rng()*118-59
+ for(let i=0;i<10720;i++){
+ const x=rng()*234-117,z=rng()*234-117
  terrain(rng()<.52?0x7eae87:0xaacc9c,x,.005,z,.13+rng()*.39,.01,.09+rng()*.2,rng()*.6)
  if(i%4===0)terrain(i%12?0xe6efa5:0xffebb6,x+.13,.05,z,.095,.11,.1)
  }
- for(let j=0;j<4;j++)for(let i=0;i<80;i++){
- let t=i*1.485-59,rx=cos(j*pi/2),rz=sin(j*pi/2),d=59+rng()*.62,x=t*rx-d*rz,z=t*rz+d*rx;
+ for(let j=0;j<4;j++)for(let i=0;i<160;i++){
+ let t=i*1.47-117,rx=cos(j*pi/2),rz=sin(j*pi/2),d=117+rng()*.62,x=t*rx-d*rz,z=t*rz+d*rx;
  stones(0xb0bdb6,x,.08,z,1.75,1.05,1.92,rng()*4)
  if(rng()<.7){
  let h=1.25+rng()*2.1;woods(0x795f46,x,h*.22,z,.37,h*.48,.37)
@@ -104,8 +104,8 @@ function world(){
  }
  // small clusters frame the camps without blocking movement
  const clusters=[[-9,-6],[8,6],[7,-15],[-6,16],[-17,-15],[16,17],[-12,5],[19,-10],[-6,1],[5,-1],[5.8,11],[-5.8,14]]
- while(clusters.length<48){
-  const x=rng()*110-55,z=rng()*110-55
+ while(clusters.length<192){
+  const x=rng()*228-114,z=rng()*228-114
   if(max(abs(x),abs(z))>24)clusters.push([x,z])
  }
  for(const [x,z] of clusters){
@@ -120,7 +120,14 @@ world()
 // crossing a camera cell, with extra space for tall trees and shadows.
 const scenery=[terrain,pines,stones,shadows,woods].map(batch=>{
  const m=batch.mesh
- return {batch,count:m.count,matrices:m.instanceMatrix.array.slice(),colors:m.instanceColor?.array.slice()}
+ // Index static scenery once. Panning now visits only intersecting 12-unit tiles.
+ const matrices=m.instanceMatrix.array.slice(),tiles=new Map()
+ for(let i=0;i<m.count;i++){
+  const key=batch===terrain&&i===0?Infinity:Math.floor(matrices[i*16+12]/12)+64*Math.floor(matrices[i*16+14]/12)
+  if(!tiles.has(key))tiles.set(key,[])
+  tiles.get(key).push(i)
+ }
+ return {batch,tiles,matrices,colors:m.instanceColor?.array.slice()}
 })
 let lastCell=''
 function cullScenery(){
@@ -128,15 +135,21 @@ function cullScenery(){
  const cellKey=[x,z,w,h].join()
  if(lastCell===cellKey)return
  lastCell=cellKey
- for(const {batch,count,matrices,colors} of scenery){
+ for(const {batch,tiles,matrices,colors} of scenery){
   const mesh=batch.mesh
   batch.reset()
-  for(let i=0;i<count;i++){
-   const j=i*16
-   if(!(batch===terrain&&i===0)&&(abs(matrices[j+12]-x)>w+abs(matrices[j])||abs(matrices[j+14]-z)>h+abs(matrices[j+10])))continue
+  function copy(i){
    const n=mesh.count++
-   for(let k=0;k<16;k++)mesh.instanceMatrix.array[n*16+k]=matrices[j+k]
+   for(let k=0;k<16;k++)mesh.instanceMatrix.array[n*16+k]=matrices[i*16+k]
    if(colors)for(let k=0;k<3;k++)mesh.instanceColor.array[n*3+k]=colors[i*3+k]
+  }
+  if(batch===terrain)copy(0)
+  for(let j=Math.floor((z-h-3)/12);j<=Math.floor((z+h+3)/12);j++){
+   for(let k=Math.floor((x-w-3)/12);k<=Math.floor((x+w+3)/12);k++){
+    const tile=tiles.get(k+64*j)
+    if(!tile)continue
+    for(const i of tile)if(abs(matrices[i*16+12]-x)<=w+3&&abs(matrices[i*16+14]-z)<=h+3)copy(i)
+   }
   }
   batch.send()
  }
@@ -152,7 +165,7 @@ function burst(a,color,n=6){
  for(let i=0;i<n;i++){let q=rand(0,tau),v=rand(.9,3.4);sparks.push({x:a.x,z:a.z,h:.48,dx:v*cos(q),dz:v*sin(q),v:rand(1.1,3.7),color,t:0})}
 }
 // Role order also drives the roster, the spawn mix and helmet colours.
-const milestones=[4,9]
+const milestones=[8,18]
 let chosen=0
 try{chosen=clamp(parseInt(localStorage.getItem('legion-leader'))||0,0,5)}catch{}
 let roles=armies[chosen>>1]
@@ -167,7 +180,7 @@ function selectHero(fromPause=false){
  ]
  function render(){
   const race=pick>>1
-  card.innerHTML='<small>LEGION　/　15 军团混战</small><h2>选择统帅</h2><div class="tribes"></div><div class="champions"></div><div class="lineup"></div><button class="start">出征　·　'+leaders[pick][0]+'</button>'
+  card.innerHTML='<small>LEGION　/　30 军团混战</small><h2>选择统帅</h2><div class="tribes"></div><div class="champions"></div><div class="lineup"></div><button class="start">出征　·　'+leaders[pick][0]+'</button>'
   const iconsBox=card.querySelector('.tribes')
   tribes.forEach((name,i)=>{
    const b=document.createElement('button')
@@ -237,15 +250,17 @@ function roster(){
 $('roster').onclick=roster
 
 function make(g,x,z,hero=false){
- let maxhp=hero?(g.id===0?220:131+g.tier*6):(g.id?31+g.tier:41)
+ let maxhp=hero?(g.id===0?220:183+g.tier*6):(g.id?36+g.tier:41)
  const kind=hero?-1:recruit(g),role=g.pool[kind]
  if(role)maxhp=round(maxhp*role.hp)
- let a={g,x,z,kind,role,special:role?.timed?time+rand(.4,2.4):Infinity,shield:0,sheep:0,armor:0,slow:0,stun:0,root:0,weak:0,fear:0,frenzy:0,silence:0,drain:0,poison:null,poisonEnd:0,poisonTick:0,hatchUntil:0,egg:null,range:role?.range||0,charge:0,rushCD:0,id:serial++,hero,hp:maxhp,maxhp,r:hero?.79:.433,vx:0,vz:0,yaw:g.id?pi:0,cd:rand(.05,.45),pulse:0,blink:0,phase:rand(0,tau),target:null,lock:0,trail:rand(.25,1),stride:0,spawn:0,blessed:false,killer:null,guard:false,screen:false,lane:0,depth:0,rushUntil:0,delay:0}
+ let a={g,x,z,kind,role,special:role?.timed?time+rand(.4,2.4):Infinity,shield:0,sheep:0,armor:0,slow:0,stun:0,root:0,weak:0,fear:0,frenzy:0,silence:0,drain:0,poison:null,poisonEnd:0,poisonTick:0,hatchUntil:0,egg:null,range:role?.range||0,charge:0,rushCD:0,id:serial++,hero,hp:maxhp,maxhp,r:hero?.79:.433,vx:0,vz:0,yaw:g.id?pi:0,cd:rand(.05,.45),pulse:0,blink:0,phase:rand(0,tau),target:null,lock:rand(0,.12),trail:rand(.25,1),stride:0,spawn:0,blessed:false,killer:null,guard:false,screen:false,lane:0,depth:0,rushUntil:0,delay:0}
  units.push(a);g.members.push(a);return a
 }
 function army(id,x,z,n){
  const [name,color,bg]=banners[id]
- const g={id,pool:id?armies[(id-1)%3]:roles,sanctuary:0,tier:id?(id-1)%6+1:0,name,color,bg,dark:parseInt(bg.slice(1),16),members:[],history:Array.from({length:32},()=>[x,z]),head:0,angels:[],foes:[],side:Math.random()<.5?-1:1,
+ const g={id,style:id%4,champion:id?((id-1)%3)*2+(Math.floor((id-1)/3)%2):chosen,
+  order:'行军',wheel:0,wheelReady:0,telegraph:null,castReady:rand(2.6,5.3),fx:0,fz:1,focus:null,
+  elapsed:0,step:0,far:false,period:1,pool:id?armies[(id-1)%3]:roles,sanctuary:0,tier:id?(id-1)%6+1:0,name,color,bg,dark:parseInt(bg.slice(1),16),members:[],history:Array.from({length:32},()=>[x,z]),head:0,angels:[],foes:[],side:Math.random()<.5?-1:1,
   escape:0,regroup:0,nextEscape:0,reserve:0,refill:0,tagged:-10,lastFight:-10,kills:0,assists:0}
  g.h=make(g,x,z,true);groups.push(g)
  for(let i=0;i<n;i++){let q=i*2.4,r=1.25+.23*sqrt(i)+.043*i;make(g,x+r*cos(q),z+r*sin(q))}
@@ -304,14 +319,17 @@ function reset(){
  icon.setAttribute('d',spellIcons[chosen])
  icon.setAttribute('style','fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9')
  frameIndex=frameSamples=frameSum=0;wasPlaying=false
- startTime=0;feed=[];nearby=0
+ tick=0;startTime=0;feed=[];nearby=0
  wisps=[];chainGain=0;lastGain=lastArrival=-10
  focus=-1;shots=[];revival=null;readyLast=false
  units=[];groups=[];sparks=[];labels=[];souls=earned=defeated=0;cap=28;attack=1;level=0;energy=1;rest=0;time=0;stop=false;mode='play';first=true;zoom=1;shake=0
  player=army(0,0,6,16+min(10,saved*2));cx=0;cz=6
- ;[[-5,-3,13],[5,-3,14],[-21,6,17],[-16,21,18],[18,-20,20],[22,-6,21],
+ ;[[-7,-5,17],[7,-5,18],[-21,6,17],[-16,21,18],[18,-20,20],[22,-6,21],
    [-46,-38,17],[-30,-45,18],[26,-44,19],[45,-34,17],
-   [-45,26,19],[-35,44,18],[24,40,20],[44,30,19]].forEach(([x,z,n],i)=>army(i+1,x,z,n))
+   [-45,26,19],[-35,44,18],[24,40,20],[44,30,19],
+   [-94,-64,22],[-69,-77,24],[-28,-94,23],[4,-89,24],[47,-90,25],[83,-75,24],
+   [93,-25,23],[82,10,22],[99,51,25],[74,80,22],[24,94,24],[-11,80,23],
+   [-52,86,24],[-88,52,22],[-94,-5,24]].forEach(([x,z,n],i)=>army(i+1,x,z,n))
  $('modal').hidden=true;hint('前排开路 · 将军居中 · 远程殿后',7)
 }
 function release(){
@@ -329,11 +347,13 @@ const frameTimes=new Float64Array(1024)
 let frameIndex=0,frameSamples=0,frameSum=0,wasPlaying=false
 function frameReport(){
  if(frameSum<500)return ''
- return '<br>最近 '+(frameSum/1000).toFixed(1)+' 秒 · 平均 '+round(frameSamples*1000/frameSum)+' 帧/秒 · 场上 '+units.length+' 人'
+ let late=0
+ for(let i=0;i<frameSamples;i++)if(frameTimes[(frameIndex+i)%frameTimes.length]>25)late++
+ return '<br>最近 '+(frameSum/1000).toFixed(1)+' 秒 · 平均 '+round(frameSamples*1000/frameSum)+' 帧/秒 · 慢帧 '+late+' 次<br>同屏 '+visibleUnits.length+' 人 / 全场 '+units.length+' 人<br>慢帧按单帧超过 25 毫秒统计'
 }
 function pause(){
  if(stop)return
- show('暂停',tribes[chosen>>1]+' · '+leaders[chosen][0]+' · '+leaders[chosen][1]+'<br>'+leaders[chosen][2]+'<br>拖动军团行进，厚甲开路，将军居中，远程与牧师殿后。松手自动朝向附近敌人。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。14 支 AI 军团也会相互厮杀。地图上金边菱形是你，闪圈代表交战。击杀士兵得灵魂，助攻击破英雄得 1 魂。剩 11 队和 6 队时强化，存活到最后获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活，Q 施法。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%'+frameReport(),[['继续战斗',()=>{}],['更换种族与英雄',()=>selectHero(true)],['重新开局',reset]])
+ show('暂停',tribes[chosen>>1]+' · '+leaders[chosen][0]+' · '+leaders[chosen][1]+'<br>'+leaders[chosen][2]+'<br>拖动军团行进，厚甲开路，将军居中，远程与牧师殿后。松手自动朝向附近敌人。按住冲刺会停火召回全队，脱战后可边移动边点复活补兵。29 支 AI 军团会互相厮杀、补兵和施法。红圈蓄满前冲刺躲避。地图上金边菱形是你，闪圈代表交战。击杀士兵得灵魂，助攻击破英雄得 1 魂。剩 22 队和 12 队时强化，存活到最后获胜。<br>电脑可用 WASD / 方向键移动，空格冲刺，R 复活，Q 施法。<br>常驻老兵 +'+min(10,saved*2)+'　攻击 +'+round(100*(attack-1))+'%'+frameReport(),[['继续战斗',()=>{}],['更换种族与英雄',()=>selectHero(true)],['重新开局',reset]])
 }
 function finish(win){
  mode='over';if(player.kills||player.assists||win){saved=min(5,saved+1);try{localStorage.setItem('legion-guards-1',saved)}catch{}}
@@ -454,12 +474,12 @@ addEventListener('blur',()=>{release();if(!stop&&!first)pause()})
 addEventListener('contextmenu',e=>e.preventDefault())
 // Fixed timestep. Each unit steers independently. Only occupied cells are visited.
 // A bounded grid avoids clearing every cell visited since the start.
-const cell=2.5,grid=Array.from({length:64*64},()=>[]),occupied=[]
+const cell=2.5,grid=Array.from({length:128*128},()=>[]),occupied=[]
 function rebuild(){
  for(const bucket of occupied)bucket.length=0
  occupied.length=0
  for(const a of units){
-  const bucket=grid[2080+Math.floor(a.x/cell)+Math.floor(a.z/cell)*64]
+  const bucket=grid[8256+Math.floor(a.x/cell)+Math.floor(a.z/cell)*128]
   if(!bucket.length)occupied.push(bucket)
   bucket.push(a)
  }
@@ -474,52 +494,134 @@ const banners=[
  ['青松',0x12b96c,'#096245'],['琥珀',0xff9321,'#964608'],['蔷薇',0xef4195,'#9c205f'],['玄铁',0x384659,'#283545'],
  ['流沙',0xe5c032,'#826510'],['碧潮',0x13b4c4,'#076070'],['赤铜',0x994c29,'#692e16'],
  ['月白',0xe2ebf9,'#53637d'],['苍苔',0x88bf2d,'#45690c'],['绛雪',0xb71850,'#7e0e3b'],
- ['暮光',0x6054d6,'#383683'],['霜叶',0xff785c,'#ac3524']
+ ['暮光',0x6054d6,'#383683'],['霜叶',0xff785c,'#ac3524'],
+ ['北风',0x50bbfc,'#1a608c'],['雷鸣',0xb579f1,'#682791'],['暮狼',0x7182ae,'#3e4c71'],
+ ['星砂',0xffad53,'#915016'],['熔岩',0xd9331d,'#7b271c'],['深林',0x308248,'#205a37'],
+ ['金羽',0xfde47a,'#8b6610'],['怒潮',0x08a7a0,'#005351'],['幽兰',0x8156b6,'#623c74'],
+ ['霞光',0xff879e,'#9a3b55'],['铁卫',0x78899d,'#364150'],['霜牙',0xb9e6f8,'#406f86'],
+ ['荒原',0xc58f5b,'#80552e'],['荆棘',0x7ac642,'#397015'],['黑曜',0x502752,'#341b35']
 ]
 const teamCount=banners.length
 let startTime=0,feed=[],nearby=0
+// AI commitments last long enough to read. Crests and the skill telegraph
+// describe the same commander; red areas are locked before damage is dealt.
+const orders=['突击','绕后','远射','截击']
+function chooseOpponent(g){
+ const h=g.h
+ g.think=time+rand(.38,.68)
+ let best=Infinity,mark=null
+ for(const other of groups){
+  if(other===g||other.h.hp<=0)continue
+  const d=dist(h,other.h),health=other.h.hp/other.h.maxhp
+  const ratio=other.members.length/max(1,g.members.length)
+  const engaged=time-other.lastFight<1.7
+  const risk=clamp((ratio-1)*6,-3,8)
+  const opening=time-startTime<2.4&&g.id<=2&&other.id===3-g.id
+  const ambush=g.style===3&&engaged?6:0
+  const score=d+risk-(1-health)*7-(g.mark===other?3.2:0)-ambush-(opening?6:0)
+  if(score<best){best=score;mark=other}
+ }
+ g.mark=mark
+ if(!mark)return
+ const d=dist(h,mark.h),own=g.members.length,ratio=own/mark.members.length
+ const weak=h.hp<h.maxhp*.42||ratio<.58
+ if(d<7.6&&weak&&time>=g.nextEscape&&mark.h.hp>mark.h.maxhp*.23){
+  g.escape=time+1.95;g.nextEscape=time+9;g.side*=-1
+ }
+ // Prioritise the exposed back line, using only current visible positions.
+ let focus=mark.h,score=Infinity
+ if(d<11)for(const b of mark.members){
+  const s=dist(h,b)+(b.hp/b.maxhp)*1.5-(b.role?.name==='牧师'?2.6:b.range?1.1:0)
+  if(!b.hero&&s<score){score=s;focus=b}
+ }
+ g.focus=mark.h.hp<mark.h.maxhp*.43||mark.members.length<=4?mark.h:focus
+ if(d<8.7&&h.stun<=time&&h.silence<=time&&time>=g.castReady){
+  const id=g.champion
+  if(id===3||id===1){
+   if(!weak&&d>5.2)return
+   if(id===3){
+    g.sanctuary=time+1.85
+    for(const v of g.members)v.stun=v.root=v.slow=v.silence=0
+    echo(h.x,h.z,3.4,'#6cffb4')
+   }else{
+    const sign=weak?-1:1,k=sign*min(4,max(1,d-2))/max(.1,d)
+    const dx=(mark.h.x-h.x)*k,dz=(mark.h.z-h.z)*k
+    for(const v of g.members){v.x=clamp(v.x+dx,-R,R);v.z=clamp(v.z+dz,-R,R)}
+    for(const p of g.history){p[0]+=dx;p[1]+=dz}
+    nearbyEnemies(h,h,2.6,v=>status(v,'slow',1.3))
+    echo(h.x,h.z,2.6,'#98eeff')
+   }
+  }else{
+   if(g.telegraph||time<g.escape||time<g.regroup)return
+   const b=mark.h
+   g.telegraph={x:b.x+clamp(b.vx*.32,-1.4,1.4),z:b.z+clamp(b.vz*.32,-1.4,1.4),r:id===4?2.3:3.1,start:time}
+  }
+  g.castReady=time+leaders[id][3]+rand(0,1.5)
+ }
+}
+function enemySpell(g){
+ const p=g.telegraph
+ if(!p||time-p.start<1.08)return
+ g.telegraph=null
+ const h=g.h,id=g.champion
+ if(h.stun>time||h.silence>time||h.hp<=0)return
+ const color=leaders[id][4]
+ echo(p.x,p.z,p.r,color)
+ burst(p,parseInt(color.slice(1),16),10)
+ nearbyEnemies(h,p,p.r,v=>{
+  if(id===5)poison(h,v,true)
+  if(id===2)status(v,'slow',1.1)
+  const damage=id===4?(v.hp<v.maxhp*.34?24:16):id===5?4:id===0?15:12
+  hit(h,v,damage,2)
+ })
+}
 function plan(g,dt){
  const h=g.h
  if(first){steer(h,0,0,1,8,dt);return}
- const age=time-startTime
- if(!g.mark||g.mark.h.hp<=0||time>=g.think){
-  g.think=time+rand(.55,.98)
-  let best=Infinity
-  for(const other of groups){
-   if(other===g||other.h.hp<=0)continue
-   const d=dist(h,other.h)
-   const weakness=1-other.h.hp/other.h.maxhp
-   const risk=clamp((other.members.length-g.members.length)*.24,-3,4)
-   const opening=(age<3&&other.id===(g.id%2?g.id+1:g.id-1))?7:0
-   const score=d+risk-weakness*6-(other===g.mark?3:0)-opening
-    -(time-other.lastFight<2?g.id%2?4:1:0)+rand(-1,1)
-   if(score<best){g.mark=other;best=score}
-  }
-  if(!g.mark)return
-  if(time>g.nextEscape&&dist(h,g.mark.h)<6.5&&
-    (h.hp<h.maxhp*.36||g.members.length<g.mark.members.length*.53)){
-   g.escape=time+1.55;g.nextEscape=time+9;g.side*=-1
-  }
- }
+ enemySpell(g)
+ if(!g.mark||g.mark.h.hp<=0||time>=g.think)chooseOpponent(g)
  if(!g.mark)return
  const b=g.mark.h,dx=b.x-h.x,dz=b.z-h.z,d=max(.01,hypot(dx,dz))
+ const nx=dx/d,nz=dz/d
+ g.fx=nx;g.fz=nz
  const fleeing=time<g.escape||time<g.regroup
- const flank=g.side*(d<4?1.55:d<12?2.4:.7)
- let speed=3.1+g.id%3*.39
- if(fleeing)speed=6.6
- const standoff=g.id%2?2.45:3.55
- const drive=fleeing?-6:h.hp>h.maxhp*.55&&b.hp<b.maxhp*.31?4:clamp((d-standoff)*2,-2,speed)
+ const finish=b.hp<b.maxhp*.33||g.mark.members.length<=3
+ const threatened=fields.some(f=>f.id!==4&&dist(h,f)<3.6)
+ const wrap=g.style===1&&!finish&&d<12&&time-g.lastFight>1&&time>g.wheelReady
+ if(wrap){g.wheel=time+1.45;g.wheelReady=time+7}
+ const flanking=time<g.wheel&&!finish
+ const flank=g.side*(threatened?5:flanking?4.9:fleeing?2.4:d<6?1.1:.35)
+ const speed=fleeing?7.6:finish||flanking?5.6:4.55
+ const wait=g.style===3&&!finish&&d<11&&time-g.mark.lastFight>3&&time-startTime<7
+ const standoff=wait?8.4:flanking?6.7:finish?2.1:g.style===2?5.1:g.style===0?3.35:4
+ const drive=fleeing?-7:clamp((d-standoff)*2,-3.5,speed)
  const edge=v=>clamp(v,5-R,R-5)-v
- const lead=d>5&&!fleeing?.23:0
- steer(h,(dx*drive-dz*flank)/d+edge(h.x)*2+b.vx*lead,
-  (dz*drive+dx*flank)/d+edge(h.z)*2+b.vz*lead,speed,6,dt)
- if(time-g.lastFight>1.25){
-  h.hp=min(h.maxhp,h.hp+4*dt)
-  if(g.reserve>=2&&g.members.length<29&&time>g.refill){
-   g.refill=time+.23;g.reserve-=2
-   const recruit=make(g,h.x+rand(-1,1),h.z+rand(-1,1));recruit.spawn=.4
+ const lead=d>5&&!fleeing?.34:0
+ steer(h,nx*drive-nz*flank+edge(h.x)*2+b.vx*lead,nz*drive+nx*flank+edge(h.z)*2+b.vz*lead,speed,7,dt)
+ g.order=fleeing?'撤防':finish?'追击':threatened?'避让':flanking?'绕后':wait?'埋伏':g.style===2?'拉扯':g.style===1?'侧击':orders[g.style]
+ if(time-g.lastFight>1.15){
+  h.hp=min(h.maxhp,h.hp+5*dt)
+  if(g.reserve>=1&&g.members.length<min(45,26+g.kills*5)&&time>g.refill){
+   g.refill=time+.16;g.reserve--
+   const unit=make(g,h.x+rand(-1,1),h.z+rand(-1,1));unit.spawn=.4
+   g.order='补兵'
   }
  }
+}
+function drawWarnings(){
+ ctx.save()
+ for(const g of groups){
+  const p=g.telegraph
+  if(!p||g.far)continue
+  const [x,y]=project(p.x,p.z),r=p.r*pixel,k=clamp((time-p.start)/1.08,0,1)
+  ctx.beginPath();ctx.ellipse(x,y,r,r*tilt,0,0,tau)
+  ctx.fillStyle='rgba(255,42,36,'+(.12+k*.18)+')';ctx.fill()
+  ctx.strokeStyle='#ae122e';ctx.lineWidth=4;ctx.stroke()
+  ctx.beginPath();ctx.ellipse(x,y,r,r*tilt,0,-pi/2,tau*k-pi/2)
+  ctx.strokeStyle='#fff4b8';ctx.lineWidth=3;ctx.stroke()
+  badge(x,y,'! '+leaders[g.champion][1],'#8b1830','#fff',11)
+ }
+ ctx.restore()
 }
 function target(a,limit){
  let best=null,d=limit
@@ -528,7 +630,8 @@ function target(a,limit){
   const dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz
   if(l>limit*limit)continue
   const score=sqrt(l)+(b.hero&&group.members.length>2?.42:0)-(a.target===b?.28:0)
-   -(group===a.g.mark?.3:0)-(b.hp<b.maxhp*.27?.46:0)
+   -(group===a.g.mark?.45:0)-(b.hp<b.maxhp*.27?.46:0)
+   -(a.g.focus===b?(a.range?2.7:1.25):0)
   if(score<d){best=b;d=score}
  }
  return best
@@ -798,7 +901,7 @@ function fight(a,b,d){
  hit(a,b,(ours?(a.hero?15:8):(a.hero?9:5.5))*(charge?1.55:1),charge?7:2.2)
  if(a.role?.name==='十字军'||charge&&a.role?.name==='冠军骑士'){
   const dx=(b.x-a.x)/max(d,.01),dz=(b.z-a.z)/max(d,.01)
-  for(const g of groups)if(g!==a.g&&dist(g.h,b)<12)for(const v of g.members){
+  for(const g of a.g.foes)if(dist(g.h,b)<12)for(const v of g.members){
    if(v===b)continue
    const x=v.x-a.x,z=v.z-a.z,along=x*dx+z*dz
    if(charge?dist(b,v)<1.8:along>0&&along<3.25&&abs(x*dz-z*dx)<.64)hit(a,v,ours?6:4,charge?6:1)
@@ -945,6 +1048,10 @@ function retainAlive(list){
  for(let i=0;i<list.length;i++)if(list[i].hp>0)list[count++]=list[i]
  list.length=count
 }
+// Full-rate near the viewport. Stagger distant AI across four ticks and
+// carry elapsed time forward so reaching the camera never fast-forwards a turn.
+let tick=0
+const activeUnits=[]
 function physics(dt){
  time+=dt;tipTime-=dt;rest=max(0,rest-dt);shake=max(0,shake-dt)
  spellStep(dt)
@@ -963,17 +1070,26 @@ function physics(dt){
  if(run)speed=9.7
  if(player.sanctuary>time)speed*=1.18
  marching=d>.08
- if(marching&&first){first=false;startTime=time;hint('按住冲刺收队 · 脱战后复活',2)}
+ if(marching&&first){first=false;startTime=time;for(const g of groups)g.castReady+=time;hint('红圈蓄满前冲刺躲避 · 脱战复活',3)}
+ const packed=nearby>6||visibleUnits.length>260
  nearby=0
-
- for(let g of groups){
+ tick++;activeUnits.length=0
+ const cameraX=max(21,(span||16)*.5+10),cameraZ=max(22,cam.top/tilt+10)
+ for(const g of groups){
+ g.far=g.id!==0&&(abs(g.h.x-h.x)>cameraX||abs(g.h.z-h.z)>cameraZ)
+ g.elapsed+=dt
+ g.step=0
+ // In dense fights keep nearby heroes at 60 Hz; alternate outer formations.
+ g.period=g.far?4:packed&&dist(g.h,h)>8?2:1
+ if((tick+g.id)&(g.period-1))continue
+ g.step=g.elapsed;g.elapsed=0
  g.angels.length=0
  for(const member of g.members)if(member.role?.name==='大天使')g.angels.push(member)
  let leader=g.h
- if(g.id)plan(g,dt)
+ if(g.id)plan(g,g.step)
  g.foes.length=0
  if(!first)for(const other of groups){
-  if(g===other)continue
+  if(g===other||abs(leader.x-other.h.x)>13)continue
   const range=(leader.x-other.h.x)**2+(leader.z-other.h.z)**2
   if(range<10.5**2)g.foes.push(other)
   if(!g.id&&range<13**2)nearby++
@@ -983,8 +1099,10 @@ function physics(dt){
  g.head=(g.head+31)&31
  const point=g.history[g.head]
  point[0]=leader.x;point[1]=leader.z
+ for(const member of g.members)activeUnits.push(member)
  }
- for(let a of units){
+ for(const a of activeUnits){
+ const dt=a.g.step
  if(a.hp<=0)continue
  if(a.egg&&time>a.hatchUntil)a.egg=null
  if(a.poison&&time>=a.poisonTick){
@@ -998,7 +1116,7 @@ function physics(dt){
  const hero=a.g.h,ours=!a.g.id,recall=ours?run:(time<a.g.escape||time<a.g.regroup),away=dist(hero,a)
  if(recall||away>(ours?8.3:7.5)||a.target?.hp<=0)a.target=null
  if(!recall&&a.g.foes.length&&a.lock<=0&&away<7.1){
- a.lock=rand(.09,.18);a.target=target(a,a.hero?2.2:a.range?7:ours?6.1:4.4)
+ a.lock=rand(.09,.18)*(a.g.far?1.9:!ours&&a.g.foes.length>4?1.5:1);a.target=target(a,a.hero?2.2:a.range?7:ours?6.1:6)
  }
  let b=a.target
  if(b&&(dist(b,hero)>9.8||!a.g.foes.includes(b.g)))b=a.target=null
@@ -1015,7 +1133,12 @@ function physics(dt){
  // The leading edge can spot a threat even while the column is trailing.
  if(!b&&ours&&!recall&&away<5.8&&h.target&&dist(a,h.target)<8)b=a.target=h.target
  if(ours)escort(a,b,dt)
- else if(b){
+ else if(a.id%5===0&&!a.range&&!recall&&(!b||dist(hero,b)>3.4)){
+ // Reserve a few shield carriers to intercept an attack on the commander.
+ const g=a.g,side=a.id%2?1:-1
+ steer(a,hero.vx+(hero.x+g.fx*1.6-g.fz*side-a.x)*4,
+  hero.vz+(hero.z+g.fz*1.6+g.fx*side-a.z)*4,7.4,9,dt)
+ }else if(b){
  let dx=b.x-a.x,dz=b.z-a.z,l=max(.01,hypot(dx,dz)),force=clamp((l-a.r-b.r-.06)*6,0,4.5)
  if(a.range){
   // Keep a firing line without straying too far from the leader.
@@ -1033,12 +1156,17 @@ function physics(dt){
  }
  }else{
  a.charge=0
- let path=a.g.history,lag=Math.floor(a.trail*(recall?12:22))
+ let path=a.g.history,lag=Math.floor(a.trail*(recall?12:22)/a.g.period)
  let [x,z]=path[(a.g.head+lag)&31]
  let dx=x-a.x,dz=z-a.z,l=max(.01,hypot(dx,dz)),f=max(0,l-1.16)/l
- let push=recall?6.4:2.7
+ if(!recall&&a.g.mark){
+  const offset=a.range?-.85:1.65
+  dx+=a.g.fx*offset;dz+=a.g.fz*offset
+  l=max(.01,hypot(dx,dz));f=max(0,l-1.05)/l
+ }
+ let push=recall?6.4:3.2
  let vx=dx*f*push+.12*sin(time*2.5+a.phase),vz=dz*f*push+.12*cos(time*2+a.phase)
- steer(a,vx,vz,recall?13.5:5.3,recall?9:5.8,dt)
+ steer(a,vx,vz,recall?13.5:6.4,recall?9:5.8,dt)
  }
  }
  if(b)fight(a,b,dist(a,b))
@@ -1046,16 +1174,17 @@ function physics(dt){
  a.x+=a.vx*dt*pace;a.z+=a.vz*dt*pace
  }
  // Weighted circle contacts allow local compression, recoil and sliding.
- for(let rep=0;rep<3;rep++){
- if(rep<2)rebuild()
- for(let a of units){
+ for(let rep=0;rep<(packed?2:3);rep++){
+ if(!rep||rep===1&&!packed)rebuild()
+ for(const a of activeUnits){
+ if(rep>0&&a.g.far)continue
  // Only visit cells within one contact radius.
  const radius=a.r+.79,ix0=Math.floor((a.x-radius)/cell),ix1=Math.floor((a.x+radius)/cell)
  const iz0=Math.floor((a.z-radius)/cell),iz1=Math.floor((a.z+radius)/cell)
  for(let iz=iz0;iz<=iz1;iz++)for(let ix=ix0;ix<=ix1;ix++){
- const bucket=grid[2080+ix+64*iz]
+ const bucket=grid[8256+ix+128*iz]
  for(let b of bucket){
- if(a.id>=b.id)continue
+ if(a===b||a.id>b.id&&b.g.step&&(!rep||!b.g.far))continue
  let dx=b.x-a.x,dz=b.z-a.z,r=a.r+b.r,l2=dx*dx+dz*dz
  if(l2>=r*r)continue
  let l=sqrt(l2)||.001,nx=dx/l,nz=dz/l
@@ -1071,8 +1200,8 @@ function physics(dt){
  a.x=clamp(a.x,-R,R);a.z=clamp(a.z,-R,R)
  }
  }
- for(let a of units){
- if(abs(a.x-cx)>span*.5+5||abs(a.z-cz)>cam.top/tilt+6)continue
+ for(const a of activeUnits){
+ if(a.g.far||abs(a.x-cx)>span*.5+5||abs(a.z-cz)>cam.top/tilt+6)continue
  let v=hypot(a.vx,a.vz);a.stride+=v*dt*3.25
  let angle=a.target?atan2(a.target.x-a.x,a.target.z-a.z):!a.g.id&&v<1.6?pi-player.heading:v>.25?atan2(a.vx,a.vz):a.yaw
  a.yaw+=atan2(sin(angle-a.yaw),cos(angle-a.yaw))*min(1,dt*14)
@@ -1089,7 +1218,11 @@ function physics(dt){
   if(!g.id||g.h.hp>0)continue
   const killer=g.h.killer,ours=killer===player
   const assist=!ours&&time-g.tagged<3.5&&dist(g.h,h)<12
-  if(!ours&&killer.h.hp>0&&killer.h.hp<killer.h.maxhp*.65)killer.regroup=time+1.1
+  if(!ours&&killer.h.hp>0){
+   killer.kills++
+   killer.tier=min(6,killer.tier+1)
+   if(killer.h.hp<killer.h.maxhp*.7||killer.members.length<15)killer.regroup=time+1.55
+  }
   if(ours)player.kills++
   if(assist)player.assists++
   for(const a of g.members){
@@ -1123,11 +1256,16 @@ function drawUnit(a,compact){
  let hero=a.hero,ours=a.g.id===0,x=a.x,z=a.z,y=a.yaw,s=(hero?1.57:1)*(1-a.spawn*1.6),speed=min(1,hypot(a.vx,a.vz)/3)
  let h=.04+.106*abs(sin(a.stride))*speed+.014*sin(time*3+a.phase),atk=sin(pi*a.pulse/.23)
  let color=a.blink>.06?0xfff5cb:a.stun>time?0xb3edff:a.g.color,dark=a.g.dark
- dots(null,x+.106,.025,z-.06,s*.96,.019,s*.81)
+ if(visibleUnits.length<300||hero||ours)dots(null,x+.106,.025,z-.06,s*.96,.019,s*.81)
  if(a.shield>0||a.root>time||a.poisonEnd>time)rings(a.shield?0xffda68:a.root>time?0x45ffa3:0xe076ff,x,.05,z,.52,1,.52)
  if(hero){
  rings(ours?0xffe16a:a.g.color,x,.038,z,.95,1,.95)
  rings(ours?0x166eff:dark,x,.04,z,.82,1,.82)
+ }
+ if(visibleUnits.length>300&&!hero&&!ours){
+  blocks(color,x,h+.5*s,z,.66*s,.95*s,.63*s,y)
+  blocks(a.role.color,x,h+.99*s,z,.44*s,.07*s,.42*s,y)
+  return
  }
  const f=sin(y),c=cos(y)
  function part(k,side,up,forward,w,b,d,tilt=0){
@@ -1141,9 +1279,23 @@ function drawUnit(a,compact){
   for(const j of [-1,1])part(0x554454,j*.22,.13,0,.15,.25,.38)
   return
  }
+ if(hero&&visibleUnits.length>170&&!ours){
+  part(dark,0,.23,0,.59,.43,.46)
+  part(color,0,.69,0,.77,.66,.74)
+  part(0x182139,0,.74,.37,.6,.16,.05)
+  part(gold,0,1.04,0,.77,.2,.74)
+  for(const j of [-1,1])part(gold,j*.29,1.22,0,.17,.29,.58)
+  return
+ }
  if(hero){
-  const id=ours?chosen:((a.g.id-1)%3)*2+(a.g.id>3?1:0)
+  const id=a.g.champion
   commander(a,id,s,h,atk,speed)
+  return
+ }
+ if(compact&&visibleUnits.length>240&&!ours){
+  part(color,0,.51,0,.66,.91,.61)
+  part(dark,0,.73,.31,.55,.17,.06)
+  part(a.role.color,0,1,0,.41,.08,.38)
   return
  }
  if(compact){
@@ -1225,7 +1377,7 @@ function drawRadar(){
   radar.fillStyle=g.id?'#'+g.color.toString(16).padStart(6,'0'):'#6ccfff'
   radar.lineWidth=g.id?2:4;radar.strokeStyle=g.id?'#eeeeee':'#ffde59'
   radar.beginPath()
-  if(g.id)radar.arc(x,y,5.6,0,tau)
+  if(g.id)radar.arc(x,y,4.5,0,tau)
   else{radar.moveTo(x,y-12);radar.lineTo(x+11,y);radar.lineTo(x,y+12);radar.lineTo(x-11,y);radar.closePath()}
   radar.fill();radar.stroke()
  }
@@ -1235,6 +1387,7 @@ function overlay(){
  ctx.clearRect(0,0,W,H)
  const change=(o,s)=>{if(o.textContent!==s)o.textContent=s}
  drawSpells(change)
+ drawWarnings()
  if(marching&&!stop){
  let v=atan2(player.h.vx,-player.h.vz),[x,y]=project(player.h.x,player.h.z)
  ctx.save();ctx.translate(x,y);ctx.rotate(v)
@@ -1252,11 +1405,12 @@ function overlay(){
  let w=a.hero?55:max(12,pixel*.54)
  ctx.fillStyle='#182935';ctx.fillRect(x-w/2-1,y-1,w+2,a.hero?7:5)
  ctx.fillStyle=a.g.id?'#ffb66a':'#50edb1';ctx.fillRect(x-w/2,y,w*max(0,a.hp)/a.maxhp,a.hero?5:3)
- if(a.hero&&a.g.id&&y>130&&y<H-130){
+ if(a.hero&&a.g.id&&y>(tipTime>0?166:130)&&y<H-130){
   const bx=clamp(x,40,W-40)
-  if(!names.some(n=>abs(n.x-bx)<75&&abs(n.y-y)<33)){
+  if(!names.some(n=>abs(n.x-bx)<105&&abs(n.y-y)<33)){
    names.push({x:bx,y})
-   badge(bx,y-16,a.g.name+' '+(a.g.members.length-1),a.g.bg)
+   const tactic=!first&&!crowded?' · '+a.g.order:''
+   badge(clamp(bx,59,W-59),y-16,a.g.name+' '+(a.g.members.length-1)+tactic,a.g.bg,'#fff',11)
   }
  }
  if(a.hero&&!a.g.id&&first)badge(x,y-16,'你','#14385c')
@@ -1267,7 +1421,7 @@ function overlay(){
  let [x,y]=project(g.h.x,g.h.z,1.8),dx=x-W/2,dy=y-H/2
  let top=H<500?90:154,low=H<500?130:192
  let k=max(abs(dx)/(W/2-35),abs(dy)/(H/2-(dy<0?top:low)))
- if(k<=1||abs(dx)<W/2-20&&dy>0&&dy<H/2-low+50)continue
+ if(k<=1||abs(dx)<W/2-8&&y>115&&y<H-130||abs(dx)<W/2-20&&dy>0&&dy<H/2-low+50)continue
  x=W/2+dx/k;y=H/2+dy/k
  if(used.some(p=>hypot(p[0]-x,p[1]-y)<47)||names.some(n=>abs(n.x-x)<62&&abs(n.y-16-y)<38))continue
  used.push([x,y]);ctx.save();ctx.translate(x,y);ctx.rotate(atan2(dy,dx));ctx.beginPath();ctx.moveTo(24,0);ctx.lineTo(13,-7);ctx.lineTo(13,7);ctx.fillStyle=g.bg;ctx.fill();ctx.restore();badge(x,y,String(g.members.length-1),g.bg)
@@ -1313,6 +1467,7 @@ function draw(dt){
  compact=visibleUnits.length>(compact?threshold-14:threshold)
  for(const a of visibleUnits)drawUnit(a,compact)
  for(const s of pets){
+  if(abs(s.x-cx)>viewX||abs(s.z-cz)>viewZ)continue
   const r=s.spider?.42:.65
   blocks(s.spider?0xe27afb:0xcad7ee,s.x,.4,s.z,r,r,r,time*3)
   if(s.spider)for(let j=0;j<3;j++)blocks(0x43134f,s.x,.32,s.z,.85,.1,.095,(j-1)*.65)

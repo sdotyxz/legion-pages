@@ -52,5 +52,5 @@ const armies=[
  ['幽灵龙','邪能吐息','毒息令敌群易伤并持续掉血',0x6adfaa,1.04,0,5.6,6]
  ]
 ].map(rows=>rows.map(([name,skill,effect,color,hp,weight,range,tier])=>({
- name,skill,timed:!['枪兵','牧师','十字军','法师','冠军骑士','大天使','骷髅兵'].includes(name),desc:skill+' · '+effect,color,hp,weight,range,tier,unlock:tier===6?9:tier===5?4:0
+ name,skill,timed:!['枪兵','牧师','十字军','法师','冠军骑士','大天使','骷髅兵'].includes(name),desc:skill+' · '+effect,color,hp,weight,range,tier,unlock:tier===6?18:tier===5?8:0
 })))
