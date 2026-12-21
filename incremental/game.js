@@ -182,6 +182,7 @@ function selectHero(fromPause=false){
   const race=pick>>1
   card.innerHTML='<small>LEGION　/　5 分钟增量挑战 · 30 军团</small><h2>选择统帅</h2><div class="tribes"></div><div class="champions"></div><div class="lineup"></div><button class="start">出征　·　'+leaders[pick][0]+'</button>'
   const iconsBox=card.querySelector('.tribes')
+  battleAudio.control()
   tribes.forEach((name,i)=>{
    const b=document.createElement('button')
    b.style.setProperty('--tone',['#ffcf58','#69edbd','#d6a2ff'][i])
@@ -278,6 +279,7 @@ function army(id,x,z,n){
 // Award immediately. The flight is cosmetic, including when an upgrade pauses play.
 let wisps=[],chainGain=0,lastGain=-10,lastArrival=-10
 function collect(a){
+ battleAudio.play('soul',.47,.17,'pickup',false,[1,1.12246,1.33484,1.49831][time-lastGain<1.15?min(chainGain,3):0])
  growth.carry+=growth.harvest
  const gain=growth.carry>=5?2:1
  if(gain===2)growth.carry-=5
@@ -324,6 +326,7 @@ function drawSouls(){
  ctx.restore()
 }
 function reset(next=null){
+ battleAudio.silence();battleAudio.play('intro',.66,.3,'intro',true)
  castTime=-10;spellArt=null;signals.length=0;aim=null;detonations=[];fields=[];echoes=[];pets=[];nextCaption=0;spellReady=0
  castButton.style.setProperty('--spell',leaders[chosen][4])
  castButton.querySelector('b').textContent=leaders[chosen][1]
@@ -376,6 +379,7 @@ function frameReport(){
 function pause(){
  if(stop)return
  show('暂停',tribes[chosen>>1]+' · '+leaders[chosen][0]+' · '+leaders[chosen][1]+'<br>'+leaders[chosen][2]+'<br>5 分钟内尽量多征服岛屿，清场可结算或继续。拖动带队，自动交战。按住冲刺撤退，脱战后移动中也能补兵。12 魂解锁自动复活和五阶兵，42 魂解锁六阶兵。点击经验条投资或切换补兵。<br>进攻 +'+round(100*(attack-1))+'% · 减伤 '+growth.guard*10+'% · 技能冷却缩短 '+(growth.haste||0)*12+'%'+frameReport(),[['继续战斗',()=>{}],['军团成长与投资',camp],['更换种族与英雄',()=>selectHero(true)],['重新开局',reset]])
+ battleAudio.control()
 }
 $('xp').onclick=()=>{if(!stop)camp()}
 
@@ -451,6 +455,7 @@ function revive(){
  if(!souls)return hint('击杀其他军团的士兵可收集灵魂')
  let n=available()
  if(n<=0)return
+ battleAudio.play('revive',.68,.42,'revive',true)
  revival={x:player.h.x,z:player.h.z,start:time,units:[]}
  for(let i=0;i<n;i++){
   const a=make(player,player.h.x,player.h.z)
@@ -484,7 +489,7 @@ $('dash').onpointerdown=e=>{if(!stop){dashId=e.pointerId;e.currentTarget.setPoin
 $('raise').onpointerdown=e=>{if(e.button===0)revive()}
 $('raise').onclick=e=>{if(e.detail===0)revive()} // Keyboard and assistive activation
 $('pause').onclick=pause
-addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Escape'){if(!stop)pause();else if(document.querySelector('article h2')?.textContent==='暂停')document.querySelector('article button').click();return}if(stop)return;keys.add(e.code);if(e.code==='KeyR')revive();if(e.code==='KeyQ')cast();if(e.code==='Space')e.preventDefault()})
+addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='Escape'){if(!stop)pause();else if(document.querySelector('article h2')?.textContent==='暂停')document.querySelector('article > button').click();return}if(stop)return;keys.add(e.code);if(e.code==='KeyR')revive();if(e.code==='KeyQ')cast();if(e.code==='Space')e.preventDefault()})
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',()=>{release();if(!stop&&!first)pause()})
 addEventListener('contextmenu',e=>e.preventDefault())
@@ -751,6 +756,7 @@ function cast(){
  castTime=time;spellReady=time+cd*(1-.12*(growth.haste||0))
  const angle=dist(p,h)>.1?atan2(p.z-h.z,p.x-h.x):player.heading-pi/2
  startArt(chosen,h,p,angle)
+ battleAudio.play('skill'+chosen,.92,.4,'skill',true)
  if(chosen===1){
   const x=p.x-h.x,z=p.z-h.z
   for(const a of player.members){
@@ -804,6 +810,7 @@ function spellStep(dt){
    echo(f.x,f.z,3,f.color)
   }else if(f.id===2){
    f.next=time+.27
+   battleAudio.play('meteor',.53,.22,'meteor',false,1+f.count%3*.065)
    const m=f.meteor||{x:f.x+rand(-2,2),z:f.z+rand(-2,2)}
    spellArt.bursts.push({...m,when:time})
    if(f.count<8)f.meteor={x:f.x+rand(-2,2),z:f.z+rand(-2,2)}
@@ -878,6 +885,7 @@ function hit(a,b,dmg,power=0){
  const absorbed=min(damage,b.shield)
  b.shield-=absorbed;b.hp-=damage-absorbed
  if(b.g.sanctuary>time&&!b.hero)b.hp=max(1,b.hp)
+ if(!a.g.id||!b.g.id)battleAudio.hit(a,b,power,absorbed)
  if(a.drain>time&&a.hp>0)a.hp=min(a.maxhp,a.hp+damage*.28)
  if(b.hp<=0&&a.role?.name==='骷髅兵')summon(a,b.x,b.z)
  b.blink=.13
@@ -887,6 +895,7 @@ function hit(a,b,dmg,power=0){
  if(b.hero&&!b.g.id)shake=.14
 }
 function shoot(a,b,heal=false,heavy=false){
+ if(!a.g.id&&!heal)battleAudio.play('bow',.38,.18)
  shots.push({a,b,heal,heavy,x:a.x,z:a.z,t:0,duration:.09+dist(a,b)*.037})
  a.cd=heal?1.18:a.role.name==='法师'?1.7:a.kind===1?1.05:.91
  a.pulse=.23
@@ -1081,6 +1090,7 @@ function physics(dt){
  let v=stick.v+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))
  let d=hypot(u,v),speed=5.25
  let wants=dashId!==null||keys.has('Space')
+ if(wants&&!run&&energy>.18)battleAudio.play('dash',.53,.55)
  run=wants&&energy>(run?0:.18)
  energy=clamp(energy+(run?-.32:wants?0:.19)*dt,0,1)
  if(run)speed=9.7
@@ -1509,6 +1519,7 @@ function draw(dt){
 }
 let last=0,acc=0
 function frame(t){
+ battleAudio.mix()
  const elapsed=t-last
  if(wasPlaying&&!stop&&elapsed>0){
   while(frameSamples&&(frameSum+elapsed>3000||frameSamples===frameTimes.length)){

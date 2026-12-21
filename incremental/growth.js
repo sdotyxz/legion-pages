@@ -46,9 +46,11 @@ function promote(){
   a.maxhp+=bonus;a.hp+=bonus
   if(changed<=4)burst(a,0xffd34a,4)
  }
+ if(changed&&!stop)battleAudio.play('gold',.38,.5)
  if(changed)pop(player.h,'金甲进化 +'+changed,'#ffdf68')
 }
 function upgrade(){
+ battleAudio.play('level',.64,.5,'level',true)
  level++
  growth.nextOffer=time+1.8
  const free=level===2?'解锁自动复活与五阶兵':level===4?'解锁六阶兵':level>2?'金甲名额 +4':'开启军团天赋'
@@ -100,6 +102,7 @@ function growthUI(){
  $('xpMode').textContent=level<2?'12 魂自动复活':growth.auto?'自动补兵':'手动补兵'
 }
 function conquer(){
+ battleAudio.play('victory',.72,1,'end',true)
  growth.cleared++
  if(!growth.remaining)return finish(true)
  show('第 '+growth.cleared+' 岛 · 征服成功','剩余 '+Math.ceil(growth.remaining)+' 秒 · 已赢得 '+(growth.cleared*5)+' 额外军功<br>继续可带走部队、灵魂和天赋，全军回满生命。下一岛敌军更强，战败仍保留已得军功。',[
@@ -112,6 +115,7 @@ function conquer(){
 function finish(win){
  if(mode==='over')return
  mode='over'
+ battleAudio.play(win?'victory':'defeat',.76,1,'end',true)
  const reward=(earned||player.assists||player.kills||growth.cleared?2:0)+Math.floor(earned/20)+player.kills+growth.cleared*5
  campaign.points+=reward;persist()
  function results(){

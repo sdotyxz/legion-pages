@@ -13,3 +13,7 @@ article button.path:not(:disabled){border-color:#fac354}
 @media(max-height:550px) and (min-width:640px){#xp{top:12px;width:276px}#hint{top:55px}#top #radar{max-width:60px}}
 @media(max-width:350px){#top{gap:4px;left:5px;right:5px}#top #goal{padding:8px 5px}#xp{font-size:12px;padding-inline:6px}}
 #goal #timer{font-size:12px;white-space:nowrap}#modal{backdrop-filter:none;background:#081e2bb8}
+
+article .audioControls{display:flex;gap:8px;margin:9px 0 3px}
+article .audioControls button{flex:1;margin:0;padding:8px;background:#214657;border:1px solid #41717b;color:#91f9df;border-radius:10px;font-size:13px;box-shadow:none}
+article:has(#sound)>small{font-size:11px;letter-spacing:1px}
